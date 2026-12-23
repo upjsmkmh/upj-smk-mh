@@ -3,12 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>UPJ SMK MH · Sistem Informasi Manajemen Realtime</title>
+    <title>UPJ SMK MH · Sistem Informasi Manajemen Realtime PWA</title>
     
-    <!-- PWA Meta -->
+    <!-- PWA Meta Tags & Manifest Link -->
     <meta name="theme-color" content="#166534">
-    <meta name="description" content="Sistem Informasi Manajemen Unit Produksi & Jasa SMK Muhammadiyah berbasis Realtime Convex">
-    <link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22UPJ%20SMK%20MH%22%2C%22short_name%22%3A%22UPJ%20SMK%20MH%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23ffffff%22%2C%22theme_color%22%3A%22%23166534%22%2C%22icons%22%3A%5B%5D%7D">
+    <meta name="description" content="Sistem Informasi Manajemen Unit Produksi & Jasa SMK Muhammadiyah berbasis Realtime Convex dan PWA">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23166534%22/><text x=%2250%22 y=%2258%22 font-size=%2250%22 fill=%22white%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22bold%22>UPJ</text></svg>">
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -69,12 +70,10 @@
         client.onUpdate("upj:getAll", {}, (data) => {
             if (data) {
                 window.dbData = data;
-                // Auto seed jika barang kosong
                 if ((!data.barang || data.barang.length === 0) && !seeded) {
                     seeded = true;
                     client.mutation("upj:seedBarang", { items: initialProducts }).catch(err => console.log("Seeding notice:", err));
                 }
-                // Render ulang view aktif
                 if (typeof window.refreshCurrentView === 'function') {
                     window.refreshCurrentView();
                 }
@@ -93,7 +92,7 @@
                 </div>
                 <div>
                     <span class="font-bold text-lg text-primary tracking-tight block leading-none">UPJ SMK MH</span>
-                    <span class="text-xs text-gray-500 font-medium">Realtime SIM</span>
+                    <span class="text-xs text-gray-500 font-medium">Realtime SIM PWA</span>
                 </div>
             </div>
 
@@ -106,6 +105,12 @@
             </nav>
 
             <div class="flex items-center space-x-3">
+                <!-- Tombol Install PWA -->
+                <button id="pwa-install-btn" onclick="installPWA()" class="hidden items-center space-x-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-primary text-xs font-semibold border border-emerald-200 transition shadow-sm">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Install App</span>
+                </button>
+
                 <!-- Tombol Keranjang -->
                 <button onclick="toggleCartModal(true)" class="relative p-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition flex items-center justify-center">
                     <i data-lucide="shopping-bag" class="w-5 h-5"></i>
@@ -132,7 +137,7 @@
                 <div class="max-w-4xl mx-auto text-center relative z-10 space-y-6">
                     <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-medium text-emerald-300">
                         <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-                        <span>SMK MH · Realtime Cloud Connected</span>
+                        <span>SMK MH · Realtime Cloud & PWA Ready</span>
                     </div>
                     <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
                         Etalase sekolah, <br class="hidden sm:inline">kini dalam genggaman.
@@ -260,12 +265,12 @@
                 </div>
             </div>
 
-            <!-- Admin Nav Tabs (Dinamis Berdasarkan Role) -->
+            <!-- Admin Nav Tabs -->
             <div class="flex items-center space-x-2 overflow-x-auto pb-2 border-b border-gray-200" id="admin-tabs">
-                <!-- Diisi via JS sesuai hak akses -->
+                <!-- Diisi via JS -->
             </div>
 
-            <!-- TAB 1: KELOLA BARANG (Admin Utama) / DAFTAR STOK (Admin Kecil) -->
+            <!-- TAB 1: KELOLA BARANG / DAFTAR STOK -->
             <div id="tab-barang" class="admin-tab-content space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <h2 class="text-xl font-bold text-gray-900" id="barang-section-title">Daftar Barang UPJ</h2>
@@ -337,7 +342,7 @@
                 </div>
             </div>
 
-            <!-- TAB 3: PANTAUAN LIVE TRANSAKSI (Admin Utama) -->
+            <!-- TAB 3: PANTAUAN LIVE TRANSAKSI -->
             <div id="tab-pantauan" class="admin-tab-content hidden space-y-6">
                 <div class="flex items-center justify-between">
                     <div>
@@ -366,7 +371,7 @@
                 </div>
             </div>
 
-            <!-- TAB 4: KELOLA ADMIN KECIL (Admin Utama) -->
+            <!-- TAB 4: KELOLA ADMIN KECIL -->
             <div id="tab-admins" class="admin-tab-content hidden space-y-6 max-w-4xl">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
@@ -397,7 +402,7 @@
                 </div>
             </div>
 
-            <!-- TAB 5: LAPORAN KEUANGAN & LABA (Admin Utama) -->
+            <!-- TAB 5: LAPORAN KEUANGAN & LABA -->
             <div id="tab-keuangan" class="admin-tab-content hidden space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
@@ -433,7 +438,7 @@
     <!-- FOOTER -->
     <footer class="bg-white border-t border-gray-200 py-8 text-center text-xs text-gray-500">
         <div class="max-w-7xl mx-auto px-4 space-y-2">
-            <p class="font-semibold text-gray-700">UPJ SMK Muhammadiyah · Sistem Informasi Manajemen Realtime</p>
+            <p class="font-semibold text-gray-700">UPJ SMK Muhammadiyah · Sistem Informasi Manajemen Realtime PWA</p>
             <p>&copy; 2025 Unit Produksi & Jasa SMK MH. All rights reserved.</p>
         </div>
     </footer>
@@ -650,15 +655,51 @@
         </div>
     </div>
 
-    <!-- JAVASCRIPT UTAMA -->
+    <!-- JAVASCRIPT UTAMA & PWA REGISTER -->
     <script>
         let cart = JSON.parse(localStorage.getItem('upj_cart')) || [];
         let posCart = [];
         let currentCategory = 'Semua';
-        let currentRole = null; // 'utama' atau 'kecil'
+        let currentRole = null;
         let currentAdminName = '';
         let activeScannerTarget = null;
         let html5QrCode = null;
+
+        // PWA Install Prompt Handler
+        let deferredPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            const installBtn = document.getElementById('pwa-install-btn');
+            if (installBtn && !window.matchMedia('(display-mode: standalone)').matches) {
+                installBtn.classList.remove('hidden');
+                installBtn.classList.add('flex');
+            }
+        });
+
+        async function installPWA() {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') {
+                document.getElementById('pwa-install-btn').classList.add('hidden');
+            }
+            deferredPrompt = null;
+        }
+
+        window.addEventListener('appinstalled', () => {
+            document.getElementById('pwa-install-btn').classList.add('hidden');
+            deferredPrompt = null;
+        });
+
+        // Service Worker Registration
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('ServiceWorker registered: ', reg.scope))
+                    .catch(err => console.log('ServiceWorker registration failed: ', err));
+            });
+        }
 
         document.addEventListener('DOMContentLoaded', () => {
             lucide.createIcons();
@@ -945,7 +986,6 @@
                 document.querySelectorAll('.th-modal-col, .th-action-col').forEach(el => el.classList.remove('hidden'));
                 switchAdminTab('barang');
             } else {
-                // Admin Kecil (Kasir)
                 roleBadge.textContent = 'Admin Kasir';
                 roleBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800";
                 infoDisplay.textContent = `Kasir: ${currentAdminName}`;
@@ -1193,7 +1233,6 @@
             try {
                 await window.convexClient.mutation("upj:buatTransaksi", transactionPayload);
                 
-                // Tampilkan struk
                 const notaId = 'NOTA-' + Date.now().toString().slice(-6);
                 document.getElementById('receipt-id').textContent = notaId;
                 document.getElementById('receipt-date').textContent = tanggal;
