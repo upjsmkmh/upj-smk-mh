@@ -1,0 +1,7 @@
+{
+  "name": "upj-smk-mh",
+  "private": true,
+  "dependencies": {
+    "convex": "^1.17.4"
+  }
+}
