@@ -1,0 +1,16 @@
+{
+  "name": "UPJ SMK MH · Koperasi Digital",
+  "short_name": "UPJ SMK MH",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#166534",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
