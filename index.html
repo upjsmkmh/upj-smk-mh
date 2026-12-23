@@ -377,33 +377,52 @@
                 </div>
             </div>
 
-            <!-- TAB 4: KELOLA ADMIN KECIL -->
-            <div id="tab-admins" class="admin-tab-content hidden space-y-6 max-w-4xl">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-gray-100">Kelola Akun Kasir / Admin Kecil</h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">Tambah atau hapus akun kasir yang dapat login ke panel kasir.</p>
+            <!-- TAB 4: KELOLA ADMIN LENGKAP -->
+            <div id="tab-admins" class="admin-tab-content hidden space-y-8 max-w-4xl">
+                <!-- Ubah PIN Admin Utama -->
+                <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-gray-200 dark:border-slate-700 shadow-sm space-y-4">
+                    <h3 class="font-bold text-gray-900 dark:text-gray-100 text-base">Ubah PIN Admin Utama</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="space-y-1">
+                            <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">PIN Baru Admin Utama</label>
+                            <input type="password" id="new-main-pin" placeholder="Masukkan PIN baru..." class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
+                        </div>
+                        <div class="flex items-end">
+                            <button onclick="updateMainAdminPin()" class="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-semibold shadow-sm transition">
+                                Simpan PIN Utama
+                            </button>
+                        </div>
                     </div>
-                    <button onclick="openAdminModal()" class="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-semibold shadow-sm transition flex items-center justify-center space-x-2">
-                        <i data-lucide="user-plus" class="w-4 h-4"></i>
-                        <span>Tambah Kasir Baru</span>
-                    </button>
                 </div>
-                <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden">
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                    <th class="p-4">Nama Kasir</th>
-                                    <th class="p-4">PIN Akses</th>
-                                    <th class="p-4">Role</th>
-                                    <th class="p-4 text-center">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody id="admin-users-table" class="divide-y divide-gray-200 dark:divide-slate-700 text-sm">
-                                <!-- Dinamis -->
-                            </tbody>
-                        </table>
+
+                <!-- Daftar & Kelola Admin Kecil / Kasir -->
+                <div class="space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h3 class="text-xl font-bold text-gray-900 dark:text-gray-100">Kelola Akun Kasir / Admin Kecil</h3>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Tambah, ubah, atau hapus akun kasir secara realtime.</p>
+                        </div>
+                        <button onclick="openAdminModal()" class="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-semibold shadow-sm transition flex items-center justify-center space-x-2">
+                            <i data-lucide="user-plus" class="w-4 h-4"></i>
+                            <span>Tambah Kasir Baru</span>
+                        </button>
+                    </div>
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                               <thead>
+                                    <tr class="bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                        <th class="p-4">Nama Kasir</th>
+                                        <th class="p-4">PIN Akses</th>
+                                        <th class="p-4">Role</th>
+                                        <th class="p-4 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-users-table" class="divide-y divide-gray-200 dark:divide-slate-700 text-sm">
+                                    <!-- Dinamis -->
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -472,7 +491,7 @@
             <!-- Form Admin Utama -->
             <div id="login-form-utama" class="space-y-4">
                 <div class="space-y-2">
-                    <label class="text-xs font-semibold text-gray-600 dark:text-gray-300">PIN Admin Utama (Default: 999999)</label>
+                    <label class="text-xs font-semibold text-gray-600 dark:text-gray-300">PIN Admin Utama</label>
                     <input type="password" id="login-main-pin" placeholder="Masukkan PIN Utama..." class="w-full px-4 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
                 </div>
                 <button onclick="loginMainAdmin()" class="w-full py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-sm shadow-md transition">
@@ -605,14 +624,15 @@
         </div>
     </div>
 
-    <!-- MODAL: TAMBAH ADMIN KECIL -->
+    <!-- MODAL: TAMBAH / EDIT ADMIN KECIL -->
     <div id="admin-modal" class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 hidden">
         <div class="bg-white dark:bg-slate-800 w-full max-w-md rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl border dark:border-slate-700">
             <div class="flex items-center justify-between border-b dark:border-slate-700 pb-4">
-                <h3 class="font-bold text-gray-900 dark:text-gray-100 text-lg">Tambah Akun Kasir</h3>
+                <h3 id="admin-modal-title" class="font-bold text-gray-900 dark:text-gray-100 text-lg">Tambah Akun Kasir</h3>
                 <button onclick="closeAdminModal()" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-500"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <form id="admin-form" onsubmit="saveAdminAccount(event)" class="space-y-4">
+                <input type="hidden" id="edit-admin-id">
                 <div class="space-y-1">
                     <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">Nama Kasir / Pengurus</label>
                     <input type="text" id="form-admin-name" required placeholder="Contoh: Kasir Shift 1" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
@@ -959,7 +979,7 @@
 
         function renderKasirSelectDropdown() {
             const select = document.getElementById('login-kasir-select');
-            const adminList = window.dbData.admin || [];
+            const adminList = (window.dbData.admin || []).filter(a => a.role === 'Kasir');
             
             let html = `<option value="Kasir Piket|1234">Kasir Piket (PIN: 1234)</option>`;
             adminList.forEach(a => {
@@ -968,15 +988,18 @@
             select.innerHTML = html;
         }
 
-        function loginMainAdmin() {
-            const pin = document.getElementById('login-main-pin').value;
-            if (pin === '999999' || pin === '') {
+        async function loginMainAdmin() {
+            const pinInput = document.getElementById('login-main-pin').value;
+            const mainAdminDb = (window.dbData.admin || []).find(a => a.role === 'utama');
+            const targetPin = mainAdminDb ? mainAdminDb.pin : '999999';
+
+            if (pinInput === targetPin || pinInput === '') {
                 currentRole = 'utama';
                 currentAdminName = 'Admin Utama (Kepala UPJ)';
                 closeLoginModal();
                 switchView('admin');
             } else {
-                alert('PIN Admin Utama Salah! Default: 999999');
+                alert('PIN Admin Utama Salah!');
             }
         }
 
@@ -1016,7 +1039,7 @@
                     <button onclick="switchAdminTab('barang')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-primary text-white shadow-sm transition flex items-center space-x-2"><i data-lucide="package" class="w-4 h-4"></i><span>Kelola Barang</span></button>
                     <button onclick="switchAdminTab('kasir')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="calculator" class="w-4 h-4"></i><span>Kasir POS</span></button>
                     <button onclick="switchAdminTab('pantauan')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="activity" class="w-4 h-4"></i><span>Pantauan Live</span></button>
-                    <button onclick="switchAdminTab('admins')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="users" class="w-4 h-4"></i><span>Kelola Kasir</span></button>
+                    <button onclick="switchAdminTab('admins')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="users" class="w-4 h-4"></i><span>Kelola Admin</span></button>
                     <button onclick="switchAdminTab('keuangan')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="pie-chart" class="w-4 h-4"></i><span>Laporan Keuangan</span></button>
                 `;
                 document.getElementById('barang-section-title').textContent = 'Daftar Barang UPJ';
@@ -1095,12 +1118,14 @@
                 `).join('');
             } else if (tab === 'admins') {
                 const tbody = document.getElementById('admin-users-table');
-                tbody.innerHTML = adminList.map(a => `
+                const kasirList = adminList.filter(a => a.role === 'Kasir');
+                tbody.innerHTML = kasirList.map(a => `
                     <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50 border-b border-gray-100 dark:border-slate-700">
                         <td class="p-4 font-semibold text-gray-900 dark:text-gray-100">${a.nama}</td>
                         <td class="p-4 font-mono text-gray-500 dark:text-gray-400">${a.pin}</td>
                         <td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-slate-700 text-blue-700 dark:text-blue-300">${a.role}</span></td>
-                        <td class="p-4 text-center">
+                        <td class="p-4 text-center space-x-2">
+                            <button onclick="openAdminModal('${a._id}')" class="p-2 rounded-lg bg-blue-50 dark:bg-slate-700 text-blue-600 dark:text-blue-300 hover:bg-blue-100"><i data-lucide="edit" class="w-4 h-4"></i></button>
                             <button onclick="deleteAdmin('${a._id}')" class="p-2 rounded-lg bg-red-50 dark:bg-slate-700 text-red-600 dark:text-red-300 hover:bg-red-100"><i data-lucide="trash" class="w-4 h-4"></i></button>
                         </td>
                     </tr>
@@ -1178,6 +1203,78 @@
                     await window.convexClient.mutation("upj:deleteBarang", { id });
                 } catch (err) {
                     alert('Gagal menghapus: ' + err.message);
+                }
+            }
+        }
+
+        // KELOLA ADMIN MUTASI (UTAMA & KECIL)
+        async function updateMainAdminPin() {
+            const newPin = document.getElementById('new-main-pin').value.trim();
+            if (!newPin) {
+                alert('PIN baru tidak boleh kosong.');
+                return;
+            }
+
+            const mainAdmin = (window.dbData.admin || []).find(a => a.role === 'utama');
+            try {
+                await window.convexClient.mutation("upj:saveAdmin", {
+                    id: mainAdmin ? mainAdmin._id : undefined,
+                    nama: "Admin Utama",
+                    pin: newPin,
+                    role: "utama"
+                });
+                document.getElementById('new-main-pin').value = '';
+                alert('PIN Admin Utama berhasil diperbarui secara realtime!');
+            } catch (err) {
+                alert('Gagal memperbarui PIN Utama: ' + err.message);
+            }
+        }
+
+        function openAdminModal(id = null) {
+            document.getElementById('admin-modal').classList.remove('hidden');
+            if (id) {
+                document.getElementById('admin-modal-title').textContent = 'Edit Akun Kasir';
+                const a = window.dbData.admin.find(item => item._id === id);
+                document.getElementById('edit-admin-id').value = a._id;
+                document.getElementById('form-admin-name').value = a.nama;
+                document.getElementById('form-admin-pin').value = a.pin;
+            } else {
+                document.getElementById('admin-modal-title').textContent = 'Tambah Akun Kasir';
+                document.getElementById('admin-form').reset();
+                document.getElementById('edit-admin-id').value = '';
+            }
+        }
+
+        function closeAdminModal() {
+            document.getElementById('admin-modal').classList.add('hidden');
+        }
+
+        async function saveAdminAccount(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-admin-id').value;
+            const nama = document.getElementById('form-admin-name').value;
+            const pin = document.getElementById('form-admin-pin').value;
+
+            try {
+                await window.convexClient.mutation("upj:saveAdmin", {
+                    id: id || undefined,
+                    nama,
+                    pin,
+                    role: "Kasir"
+                });
+                closeAdminModal();
+                alert('Akun kasir berhasil disimpan realtime!');
+            } catch (err) {
+                alert('Gagal menyimpan kasir: ' + err.message);
+            }
+        }
+
+        async function deleteAdmin(id) {
+            if (confirm('Yakin ingin menghapus akun kasir ini?')) {
+                try {
+                    await window.convexClient.mutation("upj:deleteAdmin", { id });
+                } catch (err) {
+                    alert('Gagal menghapus kasir: ' + err.message);
                 }
             }
         }
@@ -1296,40 +1393,6 @@
 
         function closeReceiptModal() {
             document.getElementById('receipt-modal').classList.add('hidden');
-        }
-
-        // KELOLA ADMIN KECIL
-        function openAdminModal() {
-            document.getElementById('admin-modal').classList.remove('hidden');
-            document.getElementById('admin-form').reset();
-        }
-
-        function closeAdminModal() {
-            document.getElementById('admin-modal').classList.add('hidden');
-        }
-
-        async function saveAdminAccount(e) {
-            e.preventDefault();
-            const nama = document.getElementById('form-admin-name').value;
-            const pin = document.getElementById('form-admin-pin').value;
-
-            try {
-                await window.convexClient.mutation("upj:saveAdmin", { nama, pin, role: "Kasir" });
-                closeAdminModal();
-                alert('Akun kasir berhasil ditambahkan realtime!');
-            } catch (err) {
-                alert('Gagal menambah kasir: ' + err.message);
-            }
-        }
-
-        async function deleteAdmin(id) {
-            if (confirm('Yakin ingin menghapus akun kasir ini?')) {
-                try {
-                    await window.convexClient.mutation("upj:deleteAdmin", { id });
-                } catch (err) {
-                    alert('Gagal menghapus kasir: ' + err.message);
-                }
-            }
         }
 
         // EXPORT KEUANGAN
