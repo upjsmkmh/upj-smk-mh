@@ -8,15 +8,15 @@
   "theme_color": "#166534",
   "icons": [
     {
-      "src": "https://flaticon.com",
+      "src": "./image_12e7b0ba.jpg",
       "sizes": "192x192",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any"
     },
     {
-      "src": "https://flaticon.com",
+      "src": "./image_12e7b0ba.jpg",
       "sizes": "512x512",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ]
