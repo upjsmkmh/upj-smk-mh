@@ -1,15 +1,16 @@
 {
   "name": "UPJ SMK MH · Koperasi Digital",
   "short_name": "UPJ SMK MH",
-  "start_url": "./",
+  "start_url": "/upj-smk-mh/",
+  "scope": "/upj-smk-mh/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#166534",
   "icons": [
     {
-      "src": "https://flaticon.com",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='100' fill='%23166534'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='180' fill='white'%3EUPJ%3C/text%3E%3C/svg%3E",
       "sizes": "512x512",
-      "type": "image/png",
+      "type": "image/svg+xml",
       "purpose": "any maskable"
     }
   ]
