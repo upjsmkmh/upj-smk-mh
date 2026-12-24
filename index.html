@@ -649,9 +649,9 @@
         </div>
     </div>
 
-    <!-- MODAL: BARCODE SCANNER -->
-    <div id="scanner-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
-        <div class="bg-white dark:bg-slate-800 w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl relative border dark:border-slate-700">
+    <!-- MODAL: BARCODE SCANNER (DIPERBAIKI Z-INDEX KE [9999] AGAR SELALU DI LAPISAN PALING DEPAN) -->
+    <div id="scanner-modal" class="fixed inset-0 z-[9999] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 hidden" style="z-index: 9999 !important;">
+        <div class="bg-white dark:bg-slate-800 w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl relative border dark:border-slate-700 z-[9999]">
             <div class="flex items-center justify-between">
                 <h3 class="font-bold text-gray-900 dark:text-gray-100 text-lg">Scan Barcode Barang</h3>
                 <button onclick="closeScannerModal()" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-500">
@@ -2009,8 +2009,13 @@
 
         function handleScannedBarcode(barcode) {
             const product = window.dbData.barang.find(p => p.barcode === barcode);
+            
+            // JIKA SCANNER DIPANGGIL DARI FORM TAMBAH/EDIT BARANG
             if (activeScannerTarget === 'product') {
-                document.getElementById('form-barcode').value = barcode;
+                const barcodeInput = document.getElementById('form-barcode');
+                if (barcodeInput) {
+                    barcodeInput.value = barcode;
+                }
                 return;
             }
 
