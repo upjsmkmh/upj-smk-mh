@@ -60,9 +60,12 @@ export const buatTransaksi = mutation({
   },
   handler: async (ctx, args) => {
     for (const item of args.items) {
-      const b = await ctx.db.get(item.id);
-      if (b) {
-        await ctx.db.patch(item.id, { stok: Math.max(0, b.stok - item.qty) });
+      const targetId = item._id || item.id || item.barangId;
+      if (targetId) {
+        const b = await ctx.db.get(targetId);
+        if (b) {
+          await ctx.db.patch(targetId, { stok: Math.max(0, b.stok - item.qty) });
+        }
       }
     }
     return await ctx.db.insert("transaksi", args);
