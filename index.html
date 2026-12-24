@@ -53,30 +53,9 @@
             admin: []
         };
 
-        const initialProducts = [
-            { nama: "Air Mineral 600 ml", kategori: "Kantin", barcode: "8991234500110", stok: 222, hargaModal: 3000, hargaJual: 4000, satuan: "botol" },
-            { nama: "Buku Tulis Sidu 58 Lembar", kategori: "ATK & Alat Tulis", barcode: "8991234500011", stok: 222, hargaModal: 4500, hargaJual: 5500, satuan: "pak" },
-            { nama: "ICHI OCHA", kategori: "Minuman", barcode: "089686821086", stok: 23, hargaModal: 10000, hargaJual: 13000, satuan: "pcs" },
-            { nama: "Kalkulator Casio FX-82MS", kategori: "ATK & Alat Tulis", barcode: "8991234500073", stok: 7, hargaModal: 160000, hargaJual: 185000, satuan: "unit" },
-            { nama: "Map Plastik Kancing", kategori: "ATK & Alat Tulis", barcode: "8991234500066", stok: 99, hargaModal: 3000, hargaJual: 4000, satuan: "pcs" },
-            { nama: "Penggaris Besi 30 cm", kategori: "ATK & Alat Tulis", barcode: "8991234500059", stok: 50, hargaModal: 5000, hargaJual: 7000, satuan: "pcs" },
-            { nama: "Penghapus Joyko EB-20", kategori: "ATK & Alat Tulis", barcode: "8991234500042", stok: 111, hargaModal: 2000, hargaJual: 3000, satuan: "pcs" },
-            { nama: "Pensil 2B Faber-Castell", kategori: "ATK & Alat Tulis", barcode: "8991234500035", stok: 125, hargaModal: 3500, hargaJual: 4500, satuan: "pcs" },
-            { nama: "POWER F", kategori: "Minuman", barcode: "8998866500401", stok: 23, hargaModal: 800, hargaJual: 1000, satuan: "pcs" },
-            { nama: "Pulpen Standard AE7 Hitam", kategori: "ATK & Alat Tulis", barcode: "8991234500028", stok: 256, hargaModal: 2500, hargaJual: 3500, satuan: "pcs" },
-            { nama: "Roti Bakar Keju", kategori: "Kantin", barcode: "8991234500127", stok: 115, hargaModal: 4500, hargaJual: 6000, satuan: "pcs" },
-            { nama: "Seragam Olahraga SMK", kategori: "Seragam & Perlengkapan", barcode: "8991234500097", stok: 11, hargaModal: 120000, hargaJual: 145000, satuan: "set" }
-        ];
-
-        let seeded = false;
-
         client.onUpdate("upj:getAll", {}, (data) => {
             if (data) {
                 window.dbData = data;
-                if ((!data.barang || data.barang.length === 0) && !seeded) {
-                    seeded = true;
-                    client.mutation("upj:seedBarang", { items: initialProducts }).catch(err => console.log("Seeding notice:", err));
-                }
                 if (typeof window.refreshCurrentView === 'function') {
                     window.refreshCurrentView();
                 }
@@ -287,6 +266,10 @@
                         <button onclick="openRestockHistoryModal()" class="px-4 py-2.5 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-700 text-sm font-semibold shadow-sm transition flex items-center justify-center space-x-2">
                             <i data-lucide="history" class="w-4 h-4"></i>
                             <span>Riwayat Restock</span>
+                        </button>
+                        <button id="btn-hapus-semua" onclick="deleteAllProductsConfirm()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold shadow-sm transition flex items-center justify-center space-x-2">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            <span>Hapus Semua</span>
                         </button>
                         <button id="btn-tambah-barang" onclick="openProductModal()" class="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-semibold shadow-sm transition flex items-center justify-center space-x-2">
                             <i data-lucide="plus" class="w-4 h-4"></i>
@@ -972,7 +955,7 @@
             });
         }
 
-        // --- CEK SESI LOGIN OTOMATIS SAAT HALAMAN DIMUAT ---
+        // --- CEK SESI LOGIN & INISIALISASI ---
         document.addEventListener('DOMContentLoaded', () => {
             initDarkMode();
             lucide.createIcons();
@@ -1225,7 +1208,6 @@
                 currentRole = 'utama';
                 currentAdminName = 'Admin Utama (Kepala UPJ)';
                 
-                // Simpan Sesi ke localStorage
                 localStorage.setItem('upj_session', JSON.stringify({ role: currentRole, name: currentAdminName }));
 
                 closeLoginModal();
@@ -1244,7 +1226,6 @@
                 currentRole = 'kecil';
                 currentAdminName = nama;
                 
-                // Simpan Sesi ke localStorage
                 localStorage.setItem('upj_session', JSON.stringify({ role: currentRole, name: currentAdminName }));
 
                 closeLoginModal();
@@ -1255,7 +1236,6 @@
         }
 
         function logoutAdmin() {
-            // Hapus Sesi Login dari localStorage hanya saat tombol keluar ditekan
             localStorage.removeItem('upj_session');
             currentRole = null;
             currentAdminName = '';
@@ -1282,6 +1262,7 @@
                 `;
                 document.getElementById('barang-section-title').textContent = 'Daftar Barang UPJ';
                 document.getElementById('btn-tambah-barang').classList.remove('hidden');
+                document.getElementById('btn-hapus-semua').classList.remove('hidden');
                 document.querySelectorAll('.th-modal-col, .th-action-col').forEach(el => el.classList.remove('hidden'));
                 switchAdminTab('barang');
             } else {
@@ -1295,6 +1276,7 @@
                 `;
                 document.getElementById('barang-section-title').textContent = 'Daftar Stok Barang (Read-Only)';
                 document.getElementById('btn-tambah-barang').classList.add('hidden');
+                document.getElementById('btn-hapus-semua').classList.add('hidden');
                 document.querySelectorAll('.th-modal-col, .th-action-col').forEach(el => el.classList.remove('hidden'));
                 switchAdminTab('kasir');
             }
@@ -1322,6 +1304,10 @@
 
             if (tab === 'barang') {
                 const tbody = document.getElementById('admin-product-table');
+                if (barangList.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-400">Belum ada barang di inventaris.</td></tr>`;
+                    return;
+                }
                 tbody.innerHTML = barangList.map(p => `
                     <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50 border-b border-gray-100 dark:border-slate-700">
                         <td class="p-4 font-semibold text-gray-900 dark:text-gray-100">${p.nama}</td>
@@ -1371,13 +1357,11 @@
                     </tr>
                 `).join('');
 
-                // Isi input pengaturan nota dari DB
                 const notaConfig = adminList.find(a => a.role === 'config_nota') || { title: "UPJ SMK MAMBA'UL HISAN", note: "Barang yang sudah dibeli tidak dapat ditukar kembali.", footer: "TERIMA KASIH ATAS KUNJUNGAN ANDA" };
                 document.getElementById('setting-nota-title').value = notaConfig.title || "UPJ SMK MAMBA'UL HISAN";
                 document.getElementById('setting-nota-note').value = notaConfig.note || "";
                 document.getElementById('setting-nota-footer').value = notaConfig.footer || "TERIMA KASIH ATAS KUNJUNGAN ANDA";
 
-                // Isi nilai input nomor WA saat ini
                 const waConfig = adminList.find(a => a.role === 'config_wa');
                 if (waConfig) {
                     document.getElementById('config-wa-input').value = waConfig.pin;
@@ -1387,7 +1371,7 @@
             }
         }
 
-        // --- FITUR 1: PENGATURAN NOTA DINAMIS ---
+        // --- PENGATURAN NOTA DINAMIS ---
         async function saveNotaSettings() {
             const title = document.getElementById('setting-nota-title').value.trim();
             const note = document.getElementById('setting-nota-note').value.trim();
@@ -1425,7 +1409,7 @@
             };
         }
 
-        // --- FITUR 3: BARANG MASUK / RESTOCK ---
+        // --- BARANG MASUK / RESTOCK ---
         function openRestockModal(productId) {
             const p = window.dbData.barang.find(item => item._id === productId);
             if (!p) return;
@@ -1495,7 +1479,27 @@
             document.getElementById('restock-history-modal').classList.add('hidden');
         }
 
-        // --- FITUR 4: KEUANGAN (FILTER TANGGAL, BIAYA, SUNTIK MODAL) ---
+        // --- FITUR: HAPUS SEMUA BARANG ---
+        async function deleteAllProductsConfirm() {
+            const barangList = window.dbData.barang || [];
+            if (barangList.length === 0) {
+                alert('Inventaris barang sudah kosong.');
+                return;
+            }
+
+            if (confirm('PERINGATAN: Apakah Anda yakin ingin menghapus SELURUH barang di inventaris secara permanen?')) {
+                try {
+                    for (const p of barangList) {
+                        await window.convexClient.mutation("upj:deleteBarang", { id: p._id });
+                    }
+                    alert('Semua barang berhasil dihapus!');
+                } catch (err) {
+                    alert('Gagal menghapus sebagian barang: ' + err.message);
+                }
+            }
+        }
+
+        // --- KEUANGAN (FILTER TANGGAL, BIAYA, SUNTIK MODAL) ---
         function openBiayaModal() {
             document.getElementById('biaya-desc').value = '';
             document.getElementById('biaya-amount').value = '';
@@ -1796,7 +1800,7 @@
             }
         }
 
-        // --- FITUR 2: KASIR POS (TUNAI, KEMBALIAN, AUTO-DOWNLOAD NOTA, WA PEMBELI) ---
+        // --- KASIR POS (TUNAI, KEMBALIAN, AUTO-DOWNLOAD NOTA, WA PEMBELI) ---
         function renderPosProducts() {
             const grid = document.getElementById('pos-product-grid');
             const searchVal = (document.getElementById('pos-search')?.value || '').toLowerCase();
