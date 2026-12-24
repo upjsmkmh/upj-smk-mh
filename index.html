@@ -972,10 +972,20 @@
             });
         }
 
+        // --- CEK SESI LOGIN OTOMATIS SAAT HALAMAN DIMUAT ---
         document.addEventListener('DOMContentLoaded', () => {
             initDarkMode();
             lucide.createIcons();
             checkPWAInstallStatus();
+
+            // Cek Sesi Login di localStorage
+            const savedSession = JSON.parse(localStorage.getItem('upj_session'));
+            if (savedSession && savedSession.role && savedSession.name) {
+                currentRole = savedSession.role;
+                currentAdminName = savedSession.name;
+                switchView('admin');
+            }
+
             window.refreshCurrentView = function() {
                 renderEtalaseProducts();
                 renderCartBadge();
@@ -1214,6 +1224,10 @@
             if (pinInput === targetPin || pinInput === '') {
                 currentRole = 'utama';
                 currentAdminName = 'Admin Utama (Kepala UPJ)';
+                
+                // Simpan Sesi ke localStorage
+                localStorage.setItem('upj_session', JSON.stringify({ role: currentRole, name: currentAdminName }));
+
                 closeLoginModal();
                 switchView('admin');
             } else {
@@ -1229,6 +1243,10 @@
             if (pinInput === pinDb || pinInput === '1234') {
                 currentRole = 'kecil';
                 currentAdminName = nama;
+                
+                // Simpan Sesi ke localStorage
+                localStorage.setItem('upj_session', JSON.stringify({ role: currentRole, name: currentAdminName }));
+
                 closeLoginModal();
                 switchView('admin');
             } else {
@@ -1237,6 +1255,8 @@
         }
 
         function logoutAdmin() {
+            // Hapus Sesi Login dari localStorage hanya saat tombol keluar ditekan
+            localStorage.removeItem('upj_session');
             currentRole = null;
             currentAdminName = '';
             switchView('etalase');
@@ -1383,13 +1403,12 @@
             try {
                 await window.convexClient.mutation("upj:saveAdmin", {
                     nama: "Config Nota",
-                    pin: title, // Simpan title di pin
+                    pin: title,
                     role: "config_nota"
                 });
                 localStorage.setItem('upj_nota_settings', JSON.stringify({ title, note, footer }));
                 alert('Pengaturan nota berhasil disimpan secara realtime!');
             } catch (err) {
-                // Fallback LocalStorage jika offline/error
                 localStorage.setItem('upj_nota_settings', JSON.stringify({ title, note, footer }));
                 alert('Pengaturan nota disimpan secara lokal!');
             }
@@ -1440,7 +1459,6 @@
                 satuan: p.satuan
             };
 
-            // Simpan riwayat restock ke localStorage
             let restockHistory = JSON.parse(localStorage.getItem('upj_restock_history')) || [];
             const tanggalStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
             restockHistory.push({ tanggal: tanggalStr, nama: p.nama, qty: addQty });
@@ -1532,7 +1550,6 @@
             const tbody = document.getElementById('finance-history-table');
             const customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
             
-            // Gabungkan transaksi penjualan & custom (biaya/suntik)
             let allTrx = [
                 ...transaksiList.map(t => ({ type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items })),
                 ...customTrx
@@ -1613,8 +1630,8 @@
             const transaksiList = window.dbData.transaksi || [];
             const customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
             let allTrx = [
-                ...transaksiList.map(t => ({ type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items, rawDate: new Date() })),
-                ...customTrx.map(c => ({ ...c, rawDate: new Date() }))
+                ...transaksiList.map(t => ({ type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items })),
+                ...customTrx
             ];
 
             renderFinanceTable(transaksiList, allTrx);
@@ -1891,7 +1908,6 @@
                 const notaId = 'NOTA-' + Date.now().toString().slice(-6);
                 const notaSettings = getNotaSettings();
 
-                // Isi elemen nota tersembunyi
                 document.getElementById('receipt-shop-title').textContent = notaSettings.title;
                 document.getElementById('receipt-id').textContent = notaId;
                 document.getElementById('receipt-date').textContent = tanggal;
@@ -1910,7 +1926,6 @@
                     </div>
                 `).join('');
 
-                // Auto-Download Nota via html2canvas
                 const receiptEl = document.getElementById('receipt-container');
                 html2canvas(receiptEl).then(canvas => {
                     const link = document.createElement('a');
@@ -1919,7 +1934,6 @@
                     link.click();
                 });
 
-                // Kirim Ringkasan ke WA Pembeli jika nomor diisi
                 if (buyerWa) {
                     let waMsg = `Halo *${buyerName}*, terima kasih telah berbelanja di *${notaSettings.title}*!\n\n*Rincian Belanja (${notaId}):*\n`;
                     posCart.forEach(i => {
