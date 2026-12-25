@@ -1528,19 +1528,17 @@
         }
         function closeSuntikModal() { document.getElementById('suntik-modal').classList.add('hidden'); }
 
-        function submitBiaya() {
+               function submitBiaya() {
             const desc = document.getElementById('biaya-desc').value.trim();
             const amount = parseFloat(document.getElementById('biaya-amount').value) || 0;
             if (!desc || amount <= 0) {
                 alert('Mohon isi keterangan dan nominal biaya dengan benar.');
                 return;
             }
-
             let customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
             const tanggalStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-            customTrx.push({ type: 'EXPENSE', tanggal: tanggalStr, desc: `Biaya: ${desc}`, amount: amount });
+            customTrx.push({ id: 'exp_' + Date.now(), type: 'EXPENSE', tanggal: tanggalStr, desc: `Biaya: ${desc}`, amount: amount });
             localStorage.setItem('upj_custom_fin', JSON.stringify(customTrx));
-
             closeBiayaModal();
             alert('Biaya operasional berhasil dicatat!');
             renderAdminPanelData('keuangan');
@@ -1553,76 +1551,96 @@
                 alert('Mohon isi keterangan dan nominal suntikan modal dengan benar.');
                 return;
             }
-
             let customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
             const tanggalStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-            customTrx.push({ type: 'INJECTION', tanggal: tanggalStr, desc: `Suntik Modal: ${desc}`, amount: amount });
+            customTrx.push({ id: 'inj_' + Date.now(), type: 'INJECTION', tanggal: tanggalStr, desc: `Suntik Modal: ${desc}`, amount: amount });
             localStorage.setItem('upj_custom_fin', JSON.stringify(customTrx));
-
             closeSuntikModal();
             alert('Suntikan modal berhasil dicatat!');
             renderAdminPanelData('keuangan');
         }
 
+        async function editFinanceItem(sourceType, itemId, customIdx) {
+            if (sourceType === 'SALE') {
+                const trx = (window.dbData.transaksi || []).find(t => t._id === itemId);
+                if (!trx) return alert('Data penjualan tidak ditemukan.');
+                const newPembeli = prompt('Edit Nama Pembeli:', trx.pembeli || '');
+                if (newPembeli === null) return;
+                const newTotalStr = prompt('Edit Nominal Penjualan (Rp):', trx.total);
+                if (newTotalStr === null) return;
+                const newTotal = parseFloat(newTotalStr);
+                if (!newPembeli.trim() || isNaN(newTotal) || newTotal < 0) return alert('Nama pembeli atau nominal tidak valid.');
+                const newLaba = Math.max(0, (trx.laba || 0) + (newTotal - trx.total));
+                try {
+                    await window.convexClient.mutation("upj:updateTransaksi", { id: itemId, pembeli: newPembeli.trim(), total: newTotal, laba: newLaba });
+                    alert('Riwayat penjualan berhasil diperbarui!');
+                } catch (err) { alert('Gagal mengedit penjualan: ' + err.message); }
+            } else {
+                let customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
+                const target = customTrx[customIdx];
+                if (!target) return alert('Data tidak ditemukan.');
+                const cleanDesc = target.desc.replace(/^(Biaya:\s*|Suntik Modal:\s*)/i, '');
+                const newDesc = prompt('Edit Keterangan:', cleanDesc);
+                if (newDesc === null) return;
+                const newAmountStr = prompt('Edit Nominal (Rp):', target.amount);
+                if (newAmountStr === null) return;
+                const newAmount = parseFloat(newAmountStr);
+                if (!newDesc.trim() || isNaN(newAmount) || newAmount <= 0) return alert('Keterangan atau nominal tidak valid.');
+                customTrx[customIdx].desc = (target.type === 'EXPENSE' ? 'Biaya: ' : 'Suntik Modal: ') + newDesc.trim();
+                customTrx[customIdx].amount = newAmount;
+                localStorage.setItem('upj_custom_fin', JSON.stringify(customTrx));
+                alert('Data berhasil diperbarui!');
+                renderAdminPanelData('keuangan');
+            }
+        }
+        async function deleteFinanceItem(sourceType, itemId, customIdx) {
+            if (sourceType === 'SALE') {
+                if (!confirm('Yakin hapus riwayat penjualan ini? Stok barang akan otomatis dikembalikan.')) return;
+                try {
+                    await window.convexClient.mutation("upj:deleteTransaksi", { id: itemId });
+                    alert('Riwayat penjualan berhasil dihapus dan stok dikembalikan.');
+                } catch (err) { alert('Gagal menghapus penjualan: ' + err.message); }
+            } else {
+                if (!confirm('Yakin ingin menghapus catatan arus kas ini?')) return;
+                let customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
+                customTrx.splice(customIdx, 1);
+                localStorage.setItem('upj_custom_fin', JSON.stringify(customTrx));
+                alert('Catatan arus kas berhasil dihapus.');
+                renderAdminPanelData('keuangan');
+            }
+        }
+
         function renderFinanceTable(transaksiList, filteredList = null) {
             const tbody = document.getElementById('finance-history-table');
             const customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
-            
             let allTrx = [
-                ...transaksiList.map(t => ({ type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items })),
-                ...customTrx
+                ...transaksiList.map(t => ({ _id: t._id, type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items })),
+                ...customTrx.map((c, idx) => ({ ...c, _customIdx: idx }))
             ];
+            if (filteredList) allTrx = filteredList;
 
-            if (filteredList) {
-                allTrx = filteredList;
-            }
-
-            let totalOmzet = 0;
-            let totalModal = 0;
-            let totalExpense = 0;
-            let totalInjection = 0;
-            let totalLabaBersih = 0;
+            let totalOmzet = 0, totalModal = 0, totalExpense = 0, totalInjection = 0, totalLabaBersih = 0;
 
             if (allTrx.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-gray-400">Tidak ada riwayat keuangan.</td></tr>`;
             } else {
                 tbody.innerHTML = allTrx.slice().reverse().map(t => {
+                    const idxParam = t._customIdx !== undefined ? t._customIdx : -1;
+                    const actionBtns = `<div class="inline-flex items-center space-x-1 ml-2"><button onclick="editFinanceItem('${t.type}', '${t._id || ''}', ${idxParam})" title="Edit" class="p-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 transition"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="deleteFinanceItem('${t.type}', '${t._id || ''}', ${idxParam})" title="Hapus" class="p-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/40 dark:text-red-300 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div>`;
                     if (t.type === 'SALE') {
                         totalOmzet += t.total;
                         totalLabaBersih += t.laba;
-                        (t.items || []).forEach(item => {
-                            totalModal += (item.hargaModal || 0) * item.qty;
-                        });
-                        return `
-                            <tr class="border-b dark:border-slate-700">
-                                <td class="p-4 text-xs text-gray-500">${t.tanggal}</td>
-                                <td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Penjualan</span></td>
-                                <td class="p-4 font-semibold">${t.desc}</td>
-                                <td class="p-4 text-right font-bold text-primary">+Rp ${t.total.toLocaleString('id-ID')}</td>
-                            </tr>
-                        `;
+                        (t.items || []).forEach(item => { totalModal += (item.hargaModal || 0) * item.qty; });
+                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${t.tanggal}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Penjualan</span></td><td class="p-4 font-semibold">${t.desc}</td><td class="p-4 text-right font-bold text-primary whitespace-nowrap">+Rp ${t.total.toLocaleString('id-ID')}${actionBtns}</td></tr>`;
                     } else if (t.type === 'EXPENSE') {
                         totalExpense += t.amount;
-                        return `
-                            <tr class="border-b dark:border-slate-700">
-                                <td class="p-4 text-xs text-gray-500">${t.tanggal}</td>
-                                <td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">Biaya / Keluar</span></td>
-                                <td class="p-4 font-semibold text-red-600">${t.desc}</td>
-                                <td class="p-4 text-right font-bold text-red-600">-Rp ${t.amount.toLocaleString('id-ID')}</td>
-                            </tr>
-                        `;
+                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${t.tanggal}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">Biaya / Keluar</span></td><td class="p-4 font-semibold text-red-600">${t.desc}</td><td class="p-4 text-right font-bold text-red-600 whitespace-nowrap">-Rp ${t.amount.toLocaleString('id-ID')}${actionBtns}</td></tr>`;
                     } else if (t.type === 'INJECTION') {
                         totalInjection += t.amount;
-                        return `
-                            <tr class="border-b dark:border-slate-700">
-                                <td class="p-4 text-xs text-gray-500">${t.tanggal}</td>
-                                <td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Suntik Modal</span></td>
-                                <td class="p-4 font-semibold text-blue-600">${t.desc}</td>
-                                <td class="p-4 text-right font-bold text-blue-600">+Rp ${t.amount.toLocaleString('id-ID')}</td>
-                            </tr>
-                        `;
+                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${t.tanggal}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Suntik Modal</span></td><td class="p-4 font-semibold text-blue-600">${t.desc}</td><td class="p-4 text-right font-bold text-blue-600 whitespace-nowrap">+Rp ${t.amount.toLocaleString('id-ID')}${actionBtns}</td></tr>`;
                     }
                 }).join('');
+                if (typeof lucide !== 'undefined') lucide.createIcons();
             }
 
             document.getElementById('report-income').textContent = `Rp ${totalOmzet.toLocaleString('id-ID')}`;
@@ -1635,23 +1653,13 @@
         function applyFinanceFilter() {
             const startStr = document.getElementById('filter-start-date').value;
             const endStr = document.getElementById('filter-end-date').value;
-            if (!startStr || !endStr) {
-                alert('Pilih tanggal mulai dan selesai dengan lengkap.');
-                return;
-            }
-
-            const startDate = new Date(startStr);
-            startDate.setHours(0,0,0,0);
-            const endDate = new Date(endStr);
-            endDate.setHours(23,59,59,999);
-
+            if (!startStr || !endStr) return alert('Pilih tanggal mulai dan selesai dengan lengkap.');
             const transaksiList = window.dbData.transaksi || [];
             const customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
             let allTrx = [
-                ...transaksiList.map(t => ({ type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items })),
-                ...customTrx
+                ...transaksiList.map(t => ({ _id: t._id, type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items })),
+                ...customTrx.map((c, idx) => ({ ...c, _customIdx: idx }))
             ];
-
             renderFinanceTable(transaksiList, allTrx);
         }
 
@@ -1659,64 +1667,6 @@
             document.getElementById('filter-start-date').value = '';
             document.getElementById('filter-end-date').value = '';
             renderFinanceTable(window.dbData.transaksi || []);
-        }
-
-        // KELOLA BARANG MUTASI
-        function openProductModal(id = null) {
-            document.getElementById('product-modal').classList.remove('hidden');
-            if (id) {
-                document.getElementById('product-modal-title').textContent = 'Edit Barang';
-                const p = window.dbData.barang.find(item => item._id === id);
-                document.getElementById('edit-product-id').value = p._id;
-                document.getElementById('form-name').value = p.nama;
-                document.getElementById('form-category').value = p.kategori;
-                document.getElementById('form-barcode').value = p.barcode;
-                document.getElementById('form-stock').value = p.stok;
-                document.getElementById('form-cost').value = p.hargaModal;
-                document.getElementById('form-price').value = p.hargaJual;
-                document.getElementById('form-unit').value = p.satuan;
-            } else {
-                document.getElementById('product-modal-title').textContent = 'Tambah Barang Baru';
-                document.getElementById('product-form').reset();
-                document.getElementById('edit-product-id').value = '';
-            }
-        }
-
-        function closeProductModal() {
-            document.getElementById('product-modal').classList.add('hidden');
-        }
-
-        async function saveProduct(e) {
-            e.preventDefault();
-            const id = document.getElementById('edit-product-id').value;
-            const payload = {
-                id: id || undefined,
-                nama: document.getElementById('form-name').value,
-                kategori: document.getElementById('form-category').value,
-                barcode: document.getElementById('form-barcode').value,
-                stok: parseInt(document.getElementById('form-stock').value),
-                hargaModal: parseInt(document.getElementById('form-cost').value),
-                hargaJual: parseInt(document.getElementById('form-price').value),
-                satuan: document.getElementById('form-unit').value
-            };
-
-            try {
-                await window.convexClient.mutation("upj:saveBarang", payload);
-                closeProductModal();
-                alert('Barang berhasil disimpan secara realtime!');
-            } catch (err) {
-                alert('Gagal menyimpan barang: ' + err.message);
-            }
-        }
-
-        async function deleteProduct(id) {
-            if (confirm('Yakin ingin menghapus barang ini?')) {
-                try {
-                    await window.convexClient.mutation("upj:deleteBarang", { id });
-                } catch (err) {
-                    alert('Gagal menghapus: ' + err.message);
-                }
-            }
         }
 
         // KELOLA ADMIN MUTASI (UTAMA, KASIR & CONFIG_WA)
