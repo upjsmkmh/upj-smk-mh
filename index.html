@@ -2047,60 +2047,119 @@
         function scrollToSection(id) {
             document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
         }
-        // --- FITUR AVATAR & NAVBAR DYNAMIC ---
-    function updateNavbarUI() {
-        const session = JSON.parse(localStorage.getItem('upj_session'));
-        const btn = document.getElementById('nav-btn-pengurus');
-        const text = document.getElementById('nav-text-pengurus');
-        const icon = document.getElementById('nav-icon-pengurus');
-        if (session) {
-            text.textContent = session.name;
-            icon.setAttribute('data-lucide', 'user-check');
-            btn.onclick = () => switchView('admin');
-            lucide.createIcons();
-        }
-    }
-
-    function handleAvatarUpload(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            const img = new Image();
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                canvas.width = 160; canvas.height = 160;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0, 160, 160);
-                const dataUrl = canvas.toDataURL('image/webp', 0.6);
-                localStorage.setItem('upj_avatar', dataUrl);
-                renderAvatar();
-            };
-            img.src = event.target.result;
+       // --- FITUR FOTO PROFIL PER AKUN (TERSINKRON KE CONVEX) & NAVBAR DINAMIS ---
+function updateNavbarUI() {
+    const session = JSON.parse(localStorage.getItem('upj_session') || 'null');
+    const btn = document.getElementById('nav-btn-pengurus');
+    const icon = document.getElementById('nav-icon-pengurus');
+    const text = document.getElementById('nav-text-pengurus');
+    if (session && session.name && btn && text) {
+        text.textContent = session.name;
+        if (icon) icon.setAttribute('data-lucide', 'user-check');
+        btn.onclick = function() {
+            switchView('admin');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         };
-        reader.readAsDataURL(file);
+        if (window.lucide) lucide.createIcons();
     }
+}
 
-    function renderAvatar() {
-        const saved = localStorage.getItem('upj_avatar');
-        const session = JSON.parse(localStorage.getItem('upj_session'));
-        const initials = session ? session.name.substring(0, 2).toUpperCase() : "UP";
-        const elInit = document.getElementById('avatar-initials');
-        const elImg = document.getElementById('avatar-preview');
-        if (saved) {
-            elImg.src = saved;
-            elImg.classList.remove('hidden');
-            elInit.textContent = '';
-        } else {
-            elInit.textContent = initials;
-            elImg.classList.add('hidden');
-        }
+function getActiveAdminRecord(session) {
+    const listAdmin = (window.dbData && window.dbData.admin) ? window.dbData.admin : [];
+    if (session.role === 'utama') {
+        return listAdmin.find(a => a.role === 'utama') || listAdmin.find(a => a.nama === session.name);
     }
+    return listAdmin.find(a => a.nama === session.name);
+}
 
-    // PANGGIL FUNGSI SAAT DOM SIAP
-    // Tambahkan baris di bawah ke dalam fungsi DOMContentLoaded (sekitar baris 630)
+function renderAvatar() {
+    const session = JSON.parse(localStorage.getItem('upj_session') || 'null');
+    const img = document.getElementById('avatar-preview');
+    const initialsEl = document.getElementById('avatar-initials');
+    if (!img || !initialsEl) return;
+
+    const nama = (session && session.name) ? session.name : 'UPJ';
+    const parts = nama.replace(/[^a-zA-Z0-9\s]/g, '').trim().split(/\s+/);
+    const inisial = parts.length >= 2
+        ? (parts[0][0] + parts[1][0]).toUpperCase()
+        : nama.substring(0, 2).toUpperCase();
+    initialsEl.textContent = inisial || 'UPJ';
+
+    const adminRec = session ? getActiveAdminRecord(session) : null;
+    const localKey = 'upj_avatar_' + nama;
+    const fotoUrl = (adminRec && adminRec.profileImage) ? adminRec.profileImage : localStorage.getItem(localKey);
+
+    if (fotoUrl) {
+        img.src = fotoUrl;
+        img.classList.remove('hidden');
+        initialsEl.classList.add('hidden');
+        localStorage.setItem(localKey, fotoUrl);
+    } else {
+        img.src = '';
+        img.classList.add('hidden');
+        initialsEl.classList.remove('hidden');
+    }
+}
+
+async function handleAvatarUpload(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    const session = JSON.parse(localStorage.getItem('upj_session') || 'null');
+    if (!session || !session.name) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const image = new Image();
+        image.onload = async function() {
+            const canvas = document.createElement('canvas');
+            const size = 150;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const minSide = Math.min(image.width, image.height);
+            const sx = (image.width - minSide) / 2;
+            const sy = (image.height - minSide) / 2;
+            ctx.drawImage(image, sx, sy, minSide, minSide, 0, 0, size, size);
+
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+            localStorage.setItem('upj_avatar_' + session.name, compressedDataUrl);
+            renderAvatar();
+
+            try {
+                const adminRec = getActiveAdminRecord(session);
+                const payload = adminRec ? {
+                    id: adminRec._id,
+                    nama: adminRec.nama,
+                    pin: adminRec.pin,
+                    role: adminRec.role,
+                    profileImage: compressedDataUrl
+                } : {
+                    nama: session.name,
+                    pin: session.role === 'utama' ? '999999' : '1234',
+                    role: session.role || 'kecil',
+                    profileImage: compressedDataUrl
+                };
+
+                if (typeof convexMutation === 'function') {
+                    await convexMutation('upj:saveAdmin', payload);
+                } else if (window.convex && typeof window.convex.mutation === 'function') {
+                    await window.convex.mutation('upj:saveAdmin', payload);
+                }
+            } catch (err) {
+                console.error('Gagal menyimpan foto profil ke Convex:', err);
+            }
+        };
+        image.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+const origRefreshView = window.refreshCurrentView;
+window.refreshCurrentView = function() {
+    if (typeof origRefreshView === 'function') origRefreshView();
     updateNavbarUI();
     renderAvatar();
+};
     </script>
 </body>
 </html>
