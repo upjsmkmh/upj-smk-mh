@@ -106,10 +106,10 @@
                 </button>
 
                 <!-- Tombol Masuk Pengurus -->
-                <button onclick="openLoginModal()" class="flex items-center space-x-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-semibold shadow-sm transition">
-                    <i data-lucide="shield-check" class="w-4 h-4"></i>
-                    <span class="hidden sm:inline">Masuk Pengurus</span>
-                </button>
+               <button id="nav-btn-pengurus" onclick="openLoginModal()" class="flex items-center space-x-2 bg-primary hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm">
+    <i id="nav-icon-pengurus" data-lucide="shield-check" class="w-4 h-4"></i>
+    <span id="nav-text-pengurus" class="hidden sm:inline">Masuk Pengurus</span>
+</button>
             </div>
         </div>
     </header>
@@ -230,9 +230,12 @@
             <!-- Admin Header -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-6 rounded-2xl border border-gray-200 dark:border-slate-700 shadow-sm">
                 <div class="flex items-center space-x-4">
-                    <div class="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-slate-700 text-primary flex items-center justify-center font-bold">
-                        <i data-lucide="shield-check" class="w-6 h-6"></i>
-                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-slate-700 text-primary flex items-center justify-center font-bold cursor-pointer relative overflow-hidden group" onclick="document.getElementById('avatar-input').click()" title="Klik untuk ganti foto profil">
+    <span id="avatar-initials" class="text-sm">UPJ</span>
+    <img id="avatar-preview" class="w-full h-full object-cover hidden">
+    <span class="absolute bottom-0 inset-x-0 bg-black/50 text-white text-[9px] text-center py-0.5 leading-none">Foto</span>
+    <input type="file" id="avatar-input" class="hidden" accept="image/*" onchange="handleAvatarUpload(event)">
+</div>
                     <div>
                         <div class="flex items-center space-x-2">
                             <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100" id="admin-panel-title">Panel Pengurus UPJ</h1>
@@ -967,6 +970,8 @@
                 currentRole = savedSession.role;
                 currentAdminName = savedSession.name;
                 switchView('admin');
+                updateNavbarUI();
+                renderAvatar();
             }
 
             window.refreshCurrentView = function() {
@@ -1212,6 +1217,8 @@
 
                 closeLoginModal();
                 switchView('admin');
+                updateNavbarUI();
+                renderAvatar();
             } else {
                 alert('PIN Admin Utama Salah!');
             }
@@ -1230,6 +1237,9 @@
 
                 closeLoginModal();
                 switchView('admin');
+                updateNavbarUI();
+                renderAvatar();
+
             } else {
                 alert('PIN Kasir Salah!');
             }
@@ -1240,6 +1250,10 @@
             currentRole = null;
             currentAdminName = '';
             switchView('etalase');
+            document.getElementById('nav-text-pengurus').textContent = 'Masuk Pengurus';
+            document.getElementById('nav-icon-pengurus').setAttribute('data-lucide', 'shield-check');
+            document.getElementById('nav-btn-pengurus').onclick = openLoginModal;
+            lucide.createIcons();
         }
 
         // ADMIN PANEL SETUP & RENDERING
@@ -2033,6 +2047,60 @@
         function scrollToSection(id) {
             document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
         }
+        // --- FITUR AVATAR & NAVBAR DYNAMIC ---
+    function updateNavbarUI() {
+        const session = JSON.parse(localStorage.getItem('upj_session'));
+        const btn = document.getElementById('nav-btn-pengurus');
+        const text = document.getElementById('nav-text-pengurus');
+        const icon = document.getElementById('nav-icon-pengurus');
+        if (session) {
+            text.textContent = session.name;
+            icon.setAttribute('data-lucide', 'user-check');
+            btn.onclick = () => switchView('admin');
+            lucide.createIcons();
+        }
+    }
+
+    function handleAvatarUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 160; canvas.height = 160;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, 160, 160);
+                const dataUrl = canvas.toDataURL('image/webp', 0.6);
+                localStorage.setItem('upj_avatar', dataUrl);
+                renderAvatar();
+            };
+            img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function renderAvatar() {
+        const saved = localStorage.getItem('upj_avatar');
+        const session = JSON.parse(localStorage.getItem('upj_session'));
+        const initials = session ? session.name.substring(0, 2).toUpperCase() : "UP";
+        const elInit = document.getElementById('avatar-initials');
+        const elImg = document.getElementById('avatar-preview');
+        if (saved) {
+            elImg.src = saved;
+            elImg.classList.remove('hidden');
+            elInit.textContent = '';
+        } else {
+            elInit.textContent = initials;
+            elImg.classList.add('hidden');
+        }
+    }
+
+    // PANGGIL FUNGSI SAAT DOM SIAP
+    // Tambahkan baris di bawah ke dalam fungsi DOMContentLoaded (sekitar baris 630)
+    updateNavbarUI();
+    renderAvatar();
     </script>
 </body>
 </html>
