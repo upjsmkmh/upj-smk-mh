@@ -74,12 +74,19 @@ export const buatTransaksi = mutation({
 
 export const saveAdmin = mutation({
   args: {
+    id: v.optional(v.id("admin")),
     nama: v.string(),
     pin: v.string(),
     role: v.string(),
+    profileImage: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await ctx.db.insert("admin", args);
+    const { id, ...data } = args;
+    if (id) {
+      await ctx.db.patch(id, data);
+    } else {
+      await ctx.db.insert("admin", data);
+    }
   },
 });
 
