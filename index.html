@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>UPJ SMK MH · Sistem Informasi Manajemen Realtime PWA</title>
-    
+
     <!-- PWA Meta Tags & Manifest Link -->
     <meta name="theme-color" content="#166534">
     <meta name="description" content="Sistem Informasi Manajemen Unit Produksi & Jasa SMK Mamba'ul Hisan berbasis Realtime Convex dan PWA">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23166534%22/><text x=%2250%22 y=%2258%22 font-size=%2250%22 fill=%22white%22 text-anchor=%22middle%22 font-family=%22sans-serif%22 font-weight=%22bold%22>UPJ</text></svg>">
-    
+
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -28,39 +28,113 @@
             }
         }
     </script>
-    
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    
-    <!-- Html5-QRCode for Barcode Scanner -->
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+    <!-- Lucide Icons (versi tetap) -->
+    <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+
+    <!-- Html5-QRCode for Barcode Scanner (versi tetap) -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" type="text/javascript"></script>
 
     <!-- html2canvas untuk Auto-Download Nota POS -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    
+
     <!-- Convex Browser Client via ESM -->
     <script type="module">
         import { ConvexClient } from "https://esm.sh/convex@1.17.4/browser";
-        
+
         const CONVEX_URL = "https://glorious-bear-846.ap-southeast-2.convex.cloud";
         const client = new ConvexClient(CONVEX_URL);
         window.convexClient = client;
 
-        // Global Data Store
-        window.dbData = {
+        // Global State Terpisah (Publik vs Privat Terautentikasi)
+        window.publicCatalog = {
             barang: [],
-            transaksi: [],
-            admin: []
+            waNumber: "6289686821086",
+            notaSettings: {
+                title: "UPJ SMK MAMBA'UL HISAN",
+                note: "Barang yang sudah dibeli tidak dapat ditukar kembali.",
+                footer: "TERIMA KASIH ATAS KUNJUNGAN ANDA"
+            },
+            kasirList: [],
+            hasMainAdmin: true
         };
 
-        client.onUpdate("upj:getAll", {}, (data) => {
+        window.adminData = {
+            role: null,
+            currentAdmin: null,
+            barang: [],
+            transaksi: [],
+            admin: [],
+            keuangan: [],
+            restockHistory: [],
+            waNumber: "6289686821086",
+            notaSettings: {
+                title: "UPJ SMK MAMBA'UL HISAN",
+                note: "Barang yang sudah dibeli tidak dapat ditukar kembali.",
+                footer: "TERIMA KASIH ATAS KUNJUNGAN ANDA"
+            }
+        };
+
+        let adminUnsub = null;
+
+        // Langganan katalog publik (aman tanpa PIN / hargaModal / transaksi)
+        client.onUpdate("upj:getPublicCatalog", {}, (data) => {
             if (data) {
-                window.dbData = data;
-                if (typeof window.refreshCurrentView === 'function') {
+                window.publicCatalog = data;
+                if (typeof window.refreshCurrentView === "function") {
                     window.refreshCurrentView();
                 }
             }
         });
+
+        window.subscribeAdminDashboard = function(sessionToken) {
+            if (adminUnsub) {
+                try { adminUnsub(); } catch (e) {}
+                adminUnsub = null;
+            }
+            if (!sessionToken) return;
+
+            adminUnsub = client.onUpdate(
+                "upj:getAdminDashboard",
+                { sessionToken },
+                (data) => {
+                    if (data) {
+                        window.adminData = data;
+                        if (typeof window.refreshCurrentView === "function") {
+                            window.refreshCurrentView();
+                        }
+                    }
+                },
+                (err) => {
+                    console.warn("Admin subscription ended:", err);
+                    if (typeof window.handleSessionExpired === "function") {
+                        window.handleSessionExpired();
+                    }
+                }
+            );
+        };
+
+        window.unsubscribeAdminDashboard = function() {
+            if (adminUnsub) {
+                try { adminUnsub(); } catch (e) {}
+                adminUnsub = null;
+            }
+            window.adminData = {
+                role: null,
+                currentAdmin: null,
+                barang: [],
+                transaksi: [],
+                admin: [],
+                keuangan: [],
+                restockHistory: [],
+                waNumber: window.publicCatalog.waNumber,
+                notaSettings: window.publicCatalog.notaSettings
+            };
+        };
+
+        if (typeof window.onConvexReady === "function") {
+            window.onConvexReady();
+        }
     </script>
 </head>
 <body class="bg-gray-50 dark:bg-slate-900 text-gray-800 dark:text-gray-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-200">
@@ -106,10 +180,10 @@
                 </button>
 
                 <!-- Tombol Masuk Pengurus -->
-               <button id="nav-btn-pengurus" onclick="openLoginModal()" class="flex items-center space-x-2 bg-primary hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm">
-    <i id="nav-icon-pengurus" data-lucide="shield-check" class="w-4 h-4"></i>
-    <span id="nav-text-pengurus" class="hidden sm:inline">Masuk Pengurus</span>
-</button>
+                <button id="nav-btn-pengurus" onclick="openLoginModal()" class="flex items-center space-x-2 bg-primary hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm">
+                    <i id="nav-icon-pengurus" data-lucide="shield-check" class="w-4 h-4"></i>
+                    <span id="nav-text-pengurus" class="hidden sm:inline">Masuk Pengurus</span>
+                </button>
             </div>
         </div>
     </header>
@@ -125,7 +199,7 @@
                 <div class="max-w-4xl mx-auto text-center relative z-10 space-y-6">
                     <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-medium text-emerald-300">
                         <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-                        <span>SMK MH · Realtime Cloud & PWA Ready</span>
+                        <span>SMK MH · Realtime Cloud &amp; PWA Ready</span>
                     </div>
                     <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
                         Etalase sekolah, <br class="hidden sm:inline">kini dalam genggaman.
@@ -168,10 +242,10 @@
                 <!-- Filter Kategori -->
                 <div class="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-none" id="category-filters">
                     <button onclick="filterCategory('Semua')" class="cat-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-primary text-white shadow-sm transition">Semua</button>
-                    <button onclick="filterCategory('ATK & Alat Tulis')" class="cat-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">ATK & Alat Tulis</button>
+                    <button onclick="filterCategory('ATK & Alat Tulis')" class="cat-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">ATK &amp; Alat Tulis</button>
                     <button onclick="filterCategory('Kantin')" class="cat-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">Kantin</button>
                     <button onclick="filterCategory('Minuman')" class="cat-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">Minuman</button>
-                    <button onclick="filterCategory('Seragam & Perlengkapan')" class="cat-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">Seragam & Perlengkapan</button>
+                    <button onclick="filterCategory('Seragam & Perlengkapan')" class="cat-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">Seragam &amp; Perlengkapan</button>
                     <button onclick="filterCategory('Lainnya')" class="cat-btn px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition">Lainnya</button>
                 </div>
 
@@ -189,7 +263,7 @@
                     </div>
                     <h3 class="text-xl font-bold text-gray-900 dark:text-gray-100">Layanan UPJ SMK MH</h3>
                     <p class="text-gray-600 dark:text-gray-300 text-sm leading-relaxed">
-                        Unit Produksi & Jasa SMK Mamba'ul Hisan menyediakan berbagai kebutuhan harian siswa, peralatan praktik kejuruan, kantin higienis, serta atribut seragam resmi dengan kualitas terbaik dan harga terjangkau.
+                        Unit Produksi &amp; Jasa SMK Mamba'ul Hisan menyediakan berbagai kebutuhan harian siswa, peralatan praktik kejuruan, kantin higienis, serta atribut seragam resmi dengan kualitas terbaik dan harga terjangkau.
                     </p>
                 </div>
                 <div id="alur-section" class="bg-white dark:bg-slate-800 p-8 rounded-2xl border border-gray-200 dark:border-slate-700 shadow-sm space-y-4">
@@ -200,7 +274,7 @@
                     <ol class="text-gray-600 dark:text-gray-300 text-sm space-y-2 list-decimal list-inside">
                         <li>Pilih produk yang diinginkan melalui katalog digital realtime.</li>
                         <li>Masukkan jumlah barang dan tambahkan ke keranjang belanja.</li>
-                        <li>Isi data pemesan (Nama & Kelas) lalu kirim via WhatsApp.</li>
+                        <li>Isi data pemesan (Nama &amp; Kelas) lalu kirim via WhatsApp.</li>
                         <li>Selesaikan pembayaran langsung di gerai UPJ SMK MH sekolah.</li>
                     </ol>
                 </div>
@@ -215,7 +289,7 @@
                         <p class="text-emerald-100 text-sm max-w-xl">Kunjungi langsung unit kami di lingkungan SMK Mamba'ul Hisan atau hubungi pengurus melalui kontak resmi.</p>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
-                        <a href="https://wa.me/6289686821086" target="_blank" class="px-6 py-3 rounded-xl bg-accent hover:bg-amber-600 text-gray-900 font-bold text-center shadow-md transition flex items-center justify-center space-x-2">
+                        <a id="contact-wa-link" href="https://wa.me/6289686821086" target="_blank" rel="noopener noreferrer" class="px-6 py-3 rounded-xl bg-accent hover:bg-amber-600 text-gray-900 font-bold text-center shadow-md transition flex items-center justify-center space-x-2">
                             <i data-lucide="message-circle" class="w-5 h-5"></i>
                             <span>Chat WhatsApp</span>
                         </a>
@@ -231,11 +305,11 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-6 rounded-2xl border border-gray-200 dark:border-slate-700 shadow-sm">
                 <div class="flex items-center space-x-4">
                     <div class="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-slate-700 text-primary flex items-center justify-center font-bold cursor-pointer relative overflow-hidden group" onclick="document.getElementById('avatar-input').click()" title="Klik untuk ganti foto profil">
-    <span id="avatar-initials" class="text-sm">UPJ</span>
-    <img id="avatar-preview" class="w-full h-full object-cover hidden">
-    <span class="absolute bottom-0 inset-x-0 bg-black/50 text-white text-[9px] text-center py-0.5 leading-none">Foto</span>
-    <input type="file" id="avatar-input" class="hidden" accept="image/*" onchange="handleAvatarUpload(event)">
-</div>
+                        <span id="avatar-initials" class="text-sm">UPJ</span>
+                        <img id="avatar-preview" alt="Foto Profil" class="w-full h-full object-cover hidden">
+                        <span class="absolute bottom-0 inset-x-0 bg-black/50 text-white text-[9px] text-center py-0.5 leading-none">Foto</span>
+                        <input type="file" id="avatar-input" class="hidden" accept="image/jpeg,image/png,image/webp" onchange="handleAvatarUpload(event)">
+                    </div>
                     <div>
                         <div class="flex items-center space-x-2">
                             <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100" id="admin-panel-title">Panel Pengurus UPJ</h1>
@@ -265,7 +339,7 @@
             <div id="tab-barang" class="admin-tab-content space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <h2 class="text-xl font-bold text-gray-900 dark:text-gray-100" id="barang-section-title">Daftar Barang UPJ</h2>
-                    <div class="flex items-center space-x-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <button onclick="openRestockHistoryModal()" class="px-4 py-2.5 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-700 text-sm font-semibold shadow-sm transition flex items-center justify-center space-x-2">
                             <i data-lucide="history" class="w-4 h-4"></i>
                             <span>Riwayat Restock</span>
@@ -305,7 +379,7 @@
             <!-- TAB 2: KASIR / TRANSAKSI BARU -->
             <div id="tab-kasir" class="admin-tab-content hidden grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div class="lg:col-span-2 space-y-6">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2 class="text-xl font-bold text-gray-900 dark:text-gray-100">Kasir POS UPJ</h2>
                         <div class="flex items-center space-x-2">
                             <input type="text" id="pos-search" oninput="renderPosProducts()" placeholder="Cari barang kasir..." class="px-3.5 py-2 rounded-xl border border-gray-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-slate-800 dark:text-white">
@@ -341,7 +415,7 @@
                         </div>
                         <div class="space-y-1.5">
                             <label class="text-xs font-semibold text-gray-600 dark:text-gray-300">Uang Tunai (Rp)</label>
-                            <input type="number" id="pos-cash-given" oninput="calculatePosChange()" placeholder="0" class="w-full px-3 py-2 rounded-xl border dark:border-slate-700 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-slate-900 dark:text-white">
+                            <input type="number" id="pos-cash-given" oninput="calculatePosChange()" placeholder="0" min="0" class="w-full px-3 py-2 rounded-xl border dark:border-slate-700 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-slate-900 dark:text-white">
                         </div>
                         <div class="flex items-center justify-between text-sm bg-gray-50 dark:bg-slate-900 p-2.5 rounded-xl border dark:border-slate-700">
                             <span class="font-semibold text-gray-600 dark:text-gray-400">Kembalian:</span>
@@ -349,7 +423,7 @@
                         </div>
                         <button onclick="processPosCheckout()" class="w-full py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold shadow-md transition flex items-center justify-center space-x-2">
                             <i data-lucide="printer" class="w-5 h-5"></i>
-                            <span>Proses & Download Nota</span>
+                            <span>Proses &amp; Download Nota</span>
                         </button>
                     </div>
                 </div>
@@ -416,7 +490,7 @@
                     <h3 class="font-bold text-gray-900 dark:text-gray-100 text-base">Ubah PIN Admin Utama</h3>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div class="space-y-1">
-                            <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">PIN Baru Admin Utama</label>
+                            <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">PIN Baru Admin Utama (Min. 6 karakter)</label>
                             <input type="password" id="new-main-pin" placeholder="Masukkan PIN baru..." class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
                         </div>
                         <div class="flex items-end">
@@ -448,7 +522,7 @@
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
                             <h3 class="text-xl font-bold text-gray-900 dark:text-gray-100">Kelola Akun Kasir / Admin Kecil</h3>
-                            <p class="text-sm text-gray-500 dark:text-gray-400">Tambah, ubah, atau hapus akun kasir secara realtime.</p>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Tambah, ubah, atau hapus akun kasir secara realtime (PIN terenkripsi).</p>
                         </div>
                         <button onclick="openAdminModal()" class="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-semibold shadow-sm transition flex items-center justify-center space-x-2">
                             <i data-lucide="user-plus" class="w-4 h-4"></i>
@@ -479,10 +553,10 @@
             <div id="tab-keuangan" class="admin-tab-content hidden space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-gray-100">Laporan Keuangan & Laba Bersih</h2>
+                        <h2 class="text-xl font-bold text-gray-900 dark:text-gray-100">Laporan Keuangan &amp; Laba Bersih</h2>
                         <p class="text-sm text-gray-500 dark:text-gray-400">Rekap omzet, modal, biaya operasional, dan laba bersih unit produksi.</p>
                     </div>
-                    <div class="flex items-center space-x-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <button onclick="openBiayaModal()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold shadow-sm transition flex items-center justify-center space-x-2">
                             <i data-lucide="minus-circle" class="w-4 h-4"></i>
                             <span>Catat Biaya</span>
@@ -538,7 +612,7 @@
 
                 <!-- Tabel Riwayat Keuangan Lengkap -->
                 <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden">
-                    <div class="p-4 border-b dark:border-slate-700 font-bold text-gray-900 dark:text-gray-100">Riwayat Arus Kas & Biaya</div>
+                    <div class="p-4 border-b dark:border-slate-700 font-bold text-gray-900 dark:text-gray-100">Riwayat Arus Kas &amp; Biaya</div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead>
@@ -564,7 +638,7 @@
     <footer class="bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 py-8 text-center text-xs text-gray-500 dark:text-gray-400">
         <div class="max-w-7xl mx-auto px-4 space-y-2">
             <p class="font-semibold text-gray-700 dark:text-gray-300">UPJ SMK Mamba'ul Hisan · Sistem Informasi Manajemen Realtime PWA</p>
-            <p>&copy; 2025 Unit Produksi & Jasa SMK Mamba'ul Hisan. All rights reserved.</p>
+            <p>&copy; 2025 Unit Produksi &amp; Jasa SMK Mamba'ul Hisan. All rights reserved.</p>
         </div>
     </footer>
 
@@ -589,18 +663,21 @@
             </div>
 
             <!-- Form Admin Utama -->
-            <div id="login-form-utama" class="space-y-4">
+            <form id="login-form-utama" onsubmit="event.preventDefault(); loginMainAdmin();" class="space-y-4">
+                <p id="login-main-hint" class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 rounded-xl p-3 hidden">
+                    Admin Utama belum diatur. Buat PIN baru minimal 6 karakter/angka untuk aktivasi awal.
+                </p>
                 <div class="space-y-2">
-                    <label class="text-xs font-semibold text-gray-600 dark:text-gray-300">PIN Admin Utama</label>
-                    <input type="password" id="login-main-pin" placeholder="Masukkan PIN Utama..." class="w-full px-4 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
+                    <label id="login-main-label" class="text-xs font-semibold text-gray-600 dark:text-gray-300">PIN Admin Utama</label>
+                    <input type="password" id="login-main-pin" required placeholder="Masukkan PIN Utama..." class="w-full px-4 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
                 </div>
-                <button onclick="loginMainAdmin()" class="w-full py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-sm shadow-md transition">
+                <button type="submit" id="login-main-submit-btn" class="w-full py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-sm shadow-md transition">
                     Masuk Admin Utama
                 </button>
-            </div>
+            </form>
 
             <!-- Form Admin Kecil -->
-            <div id="login-form-kecil" class="space-y-4 hidden">
+            <form id="login-form-kecil" onsubmit="event.preventDefault(); loginKasirAdmin();" class="space-y-4 hidden">
                 <div class="space-y-2">
                     <label class="text-xs font-semibold text-gray-600 dark:text-gray-300">Pilih Akun Kasir</label>
                     <select id="login-kasir-select" class="w-full px-4 py-2.5 rounded-xl border dark:border-slate-700 text-sm bg-white dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-primary focus:outline-none">
@@ -609,12 +686,12 @@
                 </div>
                 <div class="space-y-2">
                     <label class="text-xs font-semibold text-gray-600 dark:text-gray-300">PIN Kasir</label>
-                    <input type="password" id="login-kasir-pin" placeholder="Masukkan PIN Kasir..." class="w-full px-4 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
+                    <input type="password" id="login-kasir-pin" required placeholder="Masukkan PIN Kasir..." class="w-full px-4 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
                 </div>
-                <button onclick="loginKasirAdmin()" class="w-full py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-sm shadow-md transition">
+                <button type="submit" id="login-kasir-submit-btn" class="w-full py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-sm shadow-md transition">
                     Masuk Kasir
                 </button>
-            </div>
+            </form>
         </div>
     </div>
 
@@ -630,7 +707,7 @@
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
-            
+
             <div id="cart-items-container" class="flex-grow overflow-y-auto p-6 space-y-4">
                 <!-- Dinamis -->
             </div>
@@ -652,7 +729,7 @@
         </div>
     </div>
 
-    <!-- MODAL: BARCODE SCANNER (DIPERBAIKI Z-INDEX KE [9999] AGAR SELALU DI LAPISAN PALING DEPAN) -->
+    <!-- MODAL: BARCODE SCANNER -->
     <div id="scanner-modal" class="fixed inset-0 z-[9999] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 hidden" style="z-index: 9999 !important;">
         <div class="bg-white dark:bg-slate-800 w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl relative border dark:border-slate-700 z-[9999]">
             <div class="flex items-center justify-between">
@@ -683,10 +760,10 @@
                     <div class="space-y-1">
                         <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">Kategori</label>
                         <select id="form-category" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm bg-white dark:bg-slate-900 dark:text-white focus:ring-2 focus:ring-primary focus:outline-none">
-                            <option value="ATK & Alat Tulis">ATK & Alat Tulis</option>
+                            <option value="ATK & Alat Tulis">ATK &amp; Alat Tulis</option>
                             <option value="Kantin">Kantin</option>
                             <option value="Minuman">Minuman</option>
-                            <option value="Seragam & Perlengkapan">Seragam & Perlengkapan</option>
+                            <option value="Seragam & Perlengkapan">Seragam &amp; Perlengkapan</option>
                             <option value="Lainnya">Lainnya</option>
                         </select>
                     </div>
@@ -754,6 +831,7 @@
                         <tr class="bg-gray-50 dark:bg-slate-900 border-b dark:border-slate-700 text-xs font-semibold text-gray-500">
                             <th class="p-3">Tanggal / Jam</th>
                             <th class="p-3">Nama Barang</th>
+                            <th class="p-3">Petugas</th>
                             <th class="p-3 text-center">Jumlah Masuk</th>
                         </tr>
                     </thead>
@@ -779,7 +857,7 @@
                 </div>
                 <div class="space-y-1">
                     <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">Nominal (Rp)</label>
-                    <input type="number" id="biaya-amount" placeholder="0" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white font-bold">
+                    <input type="number" id="biaya-amount" placeholder="0" min="1" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white font-bold">
                 </div>
             </div>
             <div class="flex space-x-3 pt-2">
@@ -803,7 +881,7 @@
                 </div>
                 <div class="space-y-1">
                     <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">Nominal (Rp)</label>
-                    <input type="number" id="suntik-amount" placeholder="0" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white font-bold">
+                    <input type="number" id="suntik-amount" placeholder="0" min="1" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white font-bold">
                 </div>
             </div>
             <div class="flex space-x-3 pt-2">
@@ -827,8 +905,8 @@
                     <input type="text" id="form-admin-name" required placeholder="Contoh: Kasir Shift 1" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
                 </div>
                 <div class="space-y-1">
-                    <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">PIN Akses (Angka)</label>
-                    <input type="password" id="form-admin-pin" required placeholder="Contoh: 1234" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
+                    <label id="form-admin-pin-label" class="text-xs font-semibold text-gray-700 dark:text-gray-300">PIN Akses (Min. 4 karakter/angka)</label>
+                    <input type="password" id="form-admin-pin" placeholder="Contoh: 5678" class="w-full px-3.5 py-2.5 rounded-xl border dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary focus:outline-none bg-white dark:bg-slate-900 dark:text-white">
                 </div>
                 <div class="pt-4 flex justify-end space-x-3">
                     <button type="button" onclick="closeAdminModal()" class="px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200 text-sm font-semibold">Batal</button>
@@ -870,20 +948,44 @@
         </div>
     </div>
 
-    <!-- JAVASCRIPT UTAMA, DARK MODE & PWA -->
+    <!-- JAVASCRIPT UTAMA, DARK MODE, KEAMANAN & PWA -->
     <script>
-        let cart = JSON.parse(localStorage.getItem('upj_cart')) || [];
+        let cart = JSON.parse(localStorage.getItem('upj_cart') || '[]');
         let posCart = [];
         let currentCategory = 'Semua';
         let currentRole = null;
         let currentAdminName = '';
+        let currentAdminId = '';
+        let currentSessionToken = '';
+        let currentAdminTab = 'barang';
+        let financeDateFilter = null; // { startMs, endMs }
         let activeScannerTarget = null;
         let html5QrCode = null;
+        let isScannerRunning = false;
+
+        // Helper Anti-XSS: Escape HTML sebelum dimasukkan ke innerHTML
+        function escapeHtml(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // Escape nilai sel CSV dan netralkan formula injection
+        function csvCell(val) {
+            let s = String(val ?? '');
+            if (/^[=+\-@\t\r]/.test(s)) {
+                s = "'" + s;
+            }
+            return '"' + s.replace(/"/g, '""') + '"';
+        }
 
         // Normalisasi Nomor WhatsApp (08 -> 628, bersihkan karakter non-digit)
         function normalizeWhatsApp(rawNumber) {
             if (!rawNumber) return '6289686821086';
-            let cleaned = rawNumber.replace(/\D/g, '');
+            let cleaned = String(rawNumber).replace(/\D/g, '');
             if (cleaned.startsWith('08')) {
                 cleaned = '62' + cleaned.slice(1);
             } else if (cleaned.startsWith('8')) {
@@ -891,6 +993,58 @@
             }
             return cleaned || '6289686821086';
         }
+
+        function formatRupiah(val) {
+            const num = Number(val) || 0;
+            return 'Rp ' + num.toLocaleString('id-ID');
+        }
+
+        function getSessionToken() {
+            return currentSessionToken || '';
+        }
+
+        function saveSession(sessionObj) {
+            currentSessionToken = sessionObj.sessionToken || '';
+            currentRole = sessionObj.role || null;
+            currentAdminName = sessionObj.nama || '';
+            currentAdminId = sessionObj.adminId || '';
+            localStorage.setItem('upj_session', JSON.stringify({
+                sessionToken: currentSessionToken,
+                role: currentRole,
+                nama: currentAdminName,
+                adminId: currentAdminId,
+                expiresAt: sessionObj.expiresAt || 0
+            }));
+        }
+
+        function clearSessionState() {
+            localStorage.removeItem('upj_session');
+            currentSessionToken = '';
+            currentRole = null;
+            currentAdminName = '';
+            currentAdminId = '';
+            posCart = [];
+            financeDateFilter = null;
+            if (typeof window.unsubscribeAdminDashboard === 'function') {
+                window.unsubscribeAdminDashboard();
+            }
+        }
+
+        function isSessionError(err) {
+            const msg = String(err?.message || err || '').toLowerCase();
+            return msg.includes('sesi login') || msg.includes('tidak valid') || msg.includes('berakhir');
+        }
+
+        window.handleSessionExpired = function() {
+            const wasLoggedIn = Boolean(currentSessionToken);
+            clearSessionState();
+            switchView('etalase');
+            resetNavbarLoginButton();
+            renderAvatar();
+            if (wasLoggedIn) {
+                alert('Sesi login Anda telah berakhir. Silakan masuk kembali.');
+            }
+        };
 
         // Dark Mode Logic
         function initDarkMode() {
@@ -910,7 +1064,7 @@
                 document.documentElement.classList.add('dark');
                 localStorage.setItem('upj_theme', 'dark');
             }
-            lucide.createIcons();
+            if (window.lucide) lucide.createIcons();
         }
 
         // PWA Install Prompt Handler
@@ -923,6 +1077,7 @@
         function checkPWAInstallStatus() {
             const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
             const installBtn = document.getElementById('pwa-install-btn');
+            if (!installBtn) return;
             if (isStandalone) {
                 installBtn.classList.add('hidden');
             } else {
@@ -945,7 +1100,7 @@
         }
 
         window.addEventListener('appinstalled', () => {
-            document.getElementById('pwa-install-btn').classList.add('hidden');
+            document.getElementById('pwa-install-btn')?.classList.add('hidden');
             deferredPrompt = null;
         });
 
@@ -953,35 +1108,90 @@
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js')
-                    .then(reg => console.log('ServiceWorker registered: ', reg.scope))
-                    .catch(err => console.log('ServiceWorker registration failed: ', err));
+                    .then(reg => console.log('ServiceWorker registered:', reg.scope))
+                    .catch(err => console.log('ServiceWorker registration failed:', err));
             });
         }
 
-        // --- CEK SESI LOGIN & INISIALISASI ---
+        // --- RESTORE SESI DARI SERVER SAAT CONVEX SIAP ---
+        async function restoreSessionFromServer() {
+            const raw = localStorage.getItem('upj_session');
+            if (!raw || !window.convexClient) return;
+
+            let saved = null;
+            try {
+                saved = JSON.parse(raw);
+            } catch {
+                clearSessionState();
+                return;
+            }
+
+            if (!saved || !saved.sessionToken) {
+                clearSessionState();
+                return;
+            }
+
+            try {
+                const check = await window.convexClient.query('upj:verifySession', {
+                    sessionToken: saved.sessionToken
+                });
+                if (check && check.valid) {
+                    currentSessionToken = saved.sessionToken;
+                    currentRole = check.role;
+                    currentAdminName = check.nama;
+                    currentAdminId = check.adminId;
+                    window.subscribeAdminDashboard(currentSessionToken);
+                    switchView('admin');
+                    updateNavbarUI();
+                    renderAvatar();
+                } else {
+                    clearSessionState();
+                    resetNavbarLoginButton();
+                }
+            } catch (err) {
+                console.warn('Gagal memverifikasi sesi tersimpan:', err);
+                clearSessionState();
+                resetNavbarLoginButton();
+            }
+        }
+
+        window.onConvexReady = function() {
+            void restoreSessionFromServer();
+        };
+
         document.addEventListener('DOMContentLoaded', () => {
             initDarkMode();
-            lucide.createIcons();
+            if (window.lucide) lucide.createIcons();
             checkPWAInstallStatus();
+            renderCartBadge();
+            renderEtalaseProducts();
 
-            // Cek Sesi Login di localStorage
-            const savedSession = JSON.parse(localStorage.getItem('upj_session'));
-            if (savedSession && savedSession.role && savedSession.name) {
-                currentRole = savedSession.role;
-                currentAdminName = savedSession.name;
-                switchView('admin');
-                updateNavbarUI();
-                renderAvatar();
+            if (window.convexClient) {
+                void restoreSessionFromServer();
             }
 
             window.refreshCurrentView = function() {
+                updateContactWaLink();
                 renderEtalaseProducts();
                 renderCartBadge();
+                if (!document.getElementById('login-modal').classList.contains('hidden')) {
+                    updateMainLoginFormMode();
+                    renderKasirSelectDropdown();
+                }
                 if (!document.getElementById('view-admin').classList.contains('hidden')) {
-                    renderAdminPanelData();
+                    renderAdminPanelData(currentAdminTab);
+                    updateNavbarUI();
+                    renderAvatar();
                 }
             };
         });
+
+        function updateContactWaLink() {
+            const link = document.getElementById('contact-wa-link');
+            if (!link) return;
+            const wa = normalizeWhatsApp(window.publicCatalog?.waNumber);
+            link.href = `https://wa.me/${wa}`;
+        }
 
         // VIEW SWITCHING
         function switchView(viewName) {
@@ -990,6 +1200,10 @@
                 document.getElementById('view-admin').classList.add('hidden');
                 renderEtalaseProducts();
             } else if (viewName === 'admin') {
+                if (!currentSessionToken || !currentRole) {
+                    openLoginModal();
+                    return;
+                }
                 document.getElementById('view-etalase').classList.add('hidden');
                 document.getElementById('view-admin').classList.remove('hidden');
                 setupAdminRoleUI();
@@ -997,16 +1211,19 @@
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
-        // ETALASE RENDER
+        // ETALASE RENDER (aman anti-XSS)
         function renderEtalaseProducts() {
             const grid = document.getElementById('product-grid');
+            if (!grid) return;
             const searchVal = (document.getElementById('search-input')?.value || '').toLowerCase();
-            const barangList = window.dbData.barang || [];
+            const barangList = window.publicCatalog?.barang || [];
 
             const filtered = barangList.filter(p => {
                 const matchCat = currentCategory === 'Semua' || p.kategori === currentCategory;
-                const matchSearch = p.nama.toLowerCase().includes(searchVal) || p.barcode.includes(searchVal);
-                return matchCat && matchSearch && p.stok > 0;
+                const matchSearch =
+                    String(p.nama || '').toLowerCase().includes(searchVal) ||
+                    String(p.barcode || '').toLowerCase().includes(searchVal);
+                return matchCat && matchSearch && Number(p.stok) > 0;
             });
 
             if (filtered.length === 0) {
@@ -1017,24 +1234,24 @@
             grid.innerHTML = filtered.map(p => `
                 <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-200 dark:border-slate-700 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4">
                     <div class="space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-slate-700 text-primary">${p.kategori}</span>
-                            <span class="text-xs font-medium text-gray-400">Stok: ${p.stok} ${p.satuan}</span>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-slate-700 text-primary">${escapeHtml(p.kategori)}</span>
+                            <span class="text-xs font-medium text-gray-400">Stok: ${escapeHtml(p.stok)} ${escapeHtml(p.satuan)}</span>
                         </div>
-                        <h3 class="font-bold text-gray-900 dark:text-gray-100 text-base leading-snug">${p.nama}</h3>
+                        <h3 class="font-bold text-gray-900 dark:text-gray-100 text-base leading-snug">${escapeHtml(p.nama)}</h3>
                     </div>
                     <div class="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-slate-700">
                         <div>
                             <span class="text-xs text-gray-400 block">Harga</span>
-                            <span class="font-bold text-primary text-base">Rp ${p.hargaJual.toLocaleString('id-ID')}</span>
+                            <span class="font-bold text-primary text-base">${formatRupiah(p.hargaJual)}</span>
                         </div>
-                        <button onclick="addToCart('${p._id}')" class="p-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white shadow-sm transition flex items-center justify-center">
+                        <button onclick="addToCart('${escapeHtml(p._id)}')" class="p-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white shadow-sm transition flex items-center justify-center" title="Tambah ke Keranjang">
                             <i data-lucide="plus" class="w-5 h-5"></i>
                         </button>
                     </div>
                 </div>
             `).join('');
-            lucide.createIcons();
+            if (window.lucide) lucide.createIcons();
         }
 
         function filterCategory(cat) {
@@ -1049,9 +1266,9 @@
             renderEtalaseProducts();
         }
 
-        // KERANJANG
+        // KERANJANG ETALASE
         function addToCart(productId) {
-            const product = window.dbData.barang.find(p => p._id === productId);
+            const product = (window.publicCatalog?.barang || []).find(p => p._id === productId);
             if (!product || product.stok <= 0) return;
 
             const existing = cart.find(item => item._id === productId);
@@ -1059,7 +1276,13 @@
                 if (existing.qty < product.stok) existing.qty++;
                 else alert('Stok maksimum tercapai.');
             } else {
-                cart.push({ ...product, qty: 1 });
+                cart.push({
+                    _id: product._id,
+                    nama: product.nama,
+                    hargaJual: product.hargaJual,
+                    satuan: product.satuan,
+                    qty: 1
+                });
             }
             saveCart();
             renderCartBadge();
@@ -1068,12 +1291,12 @@
 
         function updateCartQty(productId, delta) {
             const item = cart.find(i => i._id === productId);
-            const product = window.dbData.barang.find(p => p._id === productId);
+            const product = (window.publicCatalog?.barang || []).find(p => p._id === productId);
             if (!item) return;
 
             item.qty += delta;
             if (item.qty <= 0) cart = cart.filter(i => i._id !== productId);
-            else if (item.qty > product.stok) item.qty = product.stok;
+            else if (product && item.qty > product.stok) item.qty = product.stok;
 
             saveCart();
             renderCartBadge();
@@ -1086,7 +1309,8 @@
 
         function renderCartBadge() {
             const badge = document.getElementById('cart-badge');
-            const totalQty = cart.reduce((sum, item) => sum + item.qty, 0);
+            if (!badge) return;
+            const totalQty = cart.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
             if (totalQty > 0) {
                 badge.textContent = totalQty;
                 badge.classList.remove('hidden');
@@ -1117,23 +1341,25 @@
 
             let total = 0;
             container.innerHTML = cart.map(item => {
-                const subtotal = item.hargaJual * item.qty;
+                const liveProduct = (window.publicCatalog?.barang || []).find(p => p._id === item._id);
+                const price = liveProduct ? liveProduct.hargaJual : item.hargaJual;
+                const subtotal = price * item.qty;
                 total += subtotal;
                 return `
                     <div class="flex items-center justify-between bg-white dark:bg-slate-800 p-4 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm">
                         <div class="space-y-1">
-                            <h4 class="font-bold text-gray-900 dark:text-gray-100 text-sm">${item.nama}</h4>
-                            <p class="text-xs text-gray-500">Rp ${item.hargaJual.toLocaleString('id-ID')} x ${item.qty}</p>
+                            <h4 class="font-bold text-gray-900 dark:text-gray-100 text-sm">${escapeHtml(item.nama)}</h4>
+                            <p class="text-xs text-gray-500">${formatRupiah(price)} x ${escapeHtml(item.qty)}</p>
                         </div>
                         <div class="flex items-center space-x-1.5 bg-gray-100 dark:bg-slate-700 rounded-xl p-1">
-                            <button onclick="updateCartQty('${item._id}', -1)" class="w-6 h-6 rounded-lg bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center font-bold text-xs">-</button>
-                            <span class="text-xs font-bold px-1">${item.qty}</span>
-                            <button onclick="updateCartQty('${item._id}', 1)" class="w-6 h-6 rounded-lg bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center font-bold text-xs">+</button>
+                            <button onclick="updateCartQty('${escapeHtml(item._id)}', -1)" class="w-6 h-6 rounded-lg bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center font-bold text-xs">-</button>
+                            <span class="text-xs font-bold px-1">${escapeHtml(item.qty)}</span>
+                            <button onclick="updateCartQty('${escapeHtml(item._id)}', 1)" class="w-6 h-6 rounded-lg bg-white dark:bg-slate-800 shadow-sm flex items-center justify-center font-bold text-xs">+</button>
                         </div>
                     </div>
                 `;
             }).join('');
-            totalEl.textContent = `Rp ${total.toLocaleString('id-ID')}`;
+            totalEl.textContent = formatRupiah(total);
         }
 
         function checkoutWhatsApp() {
@@ -1144,39 +1370,68 @@
                 return;
             }
 
-            let message = `Halo UPJ SMK Mamba'ul Hisan, saya ingin memesan produk berikut:%0A%0A`;
-            message += `*Nama Pemesan:* ${buyerName}%0A`;
-            message += `-----------------------------------%0A`;
-            
+            let message = `Halo UPJ SMK Mamba'ul Hisan, saya ingin memesan produk berikut:\n\n`;
+            message += `*Nama Pemesan:* ${buyerName}\n`;
+            message += `-----------------------------------\n`;
+
             let total = 0;
             cart.forEach((item, index) => {
-                const sub = item.hargaJual * item.qty;
+                const liveProduct = (window.publicCatalog?.barang || []).find(p => p._id === item._id);
+                const price = liveProduct ? liveProduct.hargaJual : item.hargaJual;
+                const sub = price * item.qty;
                 total += sub;
-                message += `${index + 1}. ${item.nama} (${item.qty} ${item.satuan}) - Rp ${sub.toLocaleString('id-ID')}%0A`;
+                message += `${index + 1}. ${item.nama} (${item.qty} ${item.satuan}) - ${formatRupiah(sub)}\n`;
             });
-            message += `-----------------------------------%0A`;
-            message += `*TOTAL: Rp ${total.toLocaleString('id-ID')}*%0A%0A`;
+            message += `-----------------------------------\n`;
+            message += `*TOTAL: ${formatRupiah(total)}*\n\n`;
             message += `Mohon segera diproses. Terima kasih!`;
 
-            const waConfig = (window.dbData.admin || []).find(a => a.role === 'config_wa');
-            const targetWa = waConfig ? waConfig.pin : '6289686821086';
+            const targetWa = normalizeWhatsApp(window.publicCatalog?.waNumber);
+            window.open(`https://wa.me/${targetWa}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
 
-            window.open(`https://wa.me/${targetWa}?text=${message}`, '_blank');
             cart = [];
             saveCart();
             renderCartBadge();
             toggleCartModal(false);
-            alert('Pesanan berhasil dikirim ke WhatsApp UPJ!');
+            alert('Pesanan berhasil disiapkan di WhatsApp UPJ!');
         }
 
-        // LOGIN MODAL & AUTH
+        // LOGIN MODAL & AUTENTIKASI SERVER-SIDE
+        function updateMainLoginFormMode() {
+            const hasMainAdmin = window.publicCatalog?.hasMainAdmin !== false;
+            const hintEl = document.getElementById('login-main-hint');
+            const labelEl = document.getElementById('login-main-label');
+            const btnEl = document.getElementById('login-main-submit-btn');
+            const inputEl = document.getElementById('login-main-pin');
+            if (!hintEl || !labelEl || !btnEl || !inputEl) return;
+
+            if (hasMainAdmin) {
+                hintEl.classList.add('hidden');
+                labelEl.textContent = 'PIN Admin Utama';
+                inputEl.placeholder = 'Masukkan PIN Utama...';
+                btnEl.textContent = 'Masuk Admin Utama';
+            } else {
+                hintEl.classList.remove('hidden');
+                labelEl.textContent = 'Buat PIN Admin Utama (Min. 6 karakter)';
+                inputEl.placeholder = 'Buat PIN baru...';
+                btnEl.textContent = 'Simpan & Masuk Admin Utama';
+            }
+        }
+
         function openLoginModal() {
+            if (currentSessionToken && currentRole) {
+                switchView('admin');
+                return;
+            }
             document.getElementById('login-modal').classList.remove('hidden');
+            updateMainLoginFormMode();
             renderKasirSelectDropdown();
         }
 
         function closeLoginModal() {
             document.getElementById('login-modal').classList.add('hidden');
+            document.getElementById('login-main-pin').value = '';
+            document.getElementById('login-kasir-pin').value = '';
         }
 
         function switchLoginTab(tab) {
@@ -1195,65 +1450,124 @@
 
         function renderKasirSelectDropdown() {
             const select = document.getElementById('login-kasir-select');
-            const adminList = (window.dbData.admin || []).filter(a => a.role === 'Kasir');
-            
-            let html = `<option value="Kasir Piket|1234">Kasir Piket (PIN: 1234)</option>`;
-            adminList.forEach(a => {
-                html += `<option value="${a.nama}|${a.pin}">${a.nama}</option>`;
-            });
-            select.innerHTML = html;
+            const kasirList = window.publicCatalog?.kasirList || [];
+
+            if (kasirList.length === 0) {
+                select.innerHTML = `<option value="">Belum ada akun kasir terdaftar</option>`;
+                return;
+            }
+            select.innerHTML = kasirList
+                .map(a => `<option value="${escapeHtml(a._id)}">${escapeHtml(a.nama)}</option>`)
+                .join('');
         }
 
         async function loginMainAdmin() {
-            const pinInput = document.getElementById('login-main-pin').value;
-            const mainAdminDb = (window.dbData.admin || []).find(a => a.role === 'utama');
-            const targetPin = mainAdminDb ? mainAdminDb.pin : '999999';
+            const pinInput = document.getElementById('login-main-pin').value.trim();
+            if (!pinInput) {
+                alert('PIN Admin Utama wajib diisi.');
+                return;
+            }
+            if (!window.convexClient) {
+                alert('Koneksi server belum siap. Mohon tunggu sebentar.');
+                return;
+            }
 
-            if (pinInput === targetPin || pinInput === '') {
-                currentRole = 'utama';
-                currentAdminName = 'Admin Utama (Kepala UPJ)';
-                
-                localStorage.setItem('upj_session', JSON.stringify({ role: currentRole, name: currentAdminName }));
+            const btn = document.getElementById('login-main-submit-btn');
+            const origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Memverifikasi...';
 
+            try {
+                const hasMainAdmin = window.publicCatalog?.hasMainAdmin !== false;
+                const endpoint = hasMainAdmin ? 'upj:loginMainAdmin' : 'upj:setupMainAdmin';
+                const res = await window.convexClient.mutation(endpoint, { pin: pinInput });
+
+                if (!res || !res.ok) {
+                    alert(res?.error || 'Login gagal.');
+                    return;
+                }
+
+                saveSession(res);
+                window.subscribeAdminDashboard(res.sessionToken);
                 closeLoginModal();
                 switchView('admin');
                 updateNavbarUI();
                 renderAvatar();
-            } else {
-                alert('PIN Admin Utama Salah!');
+            } catch (err) {
+                alert('Gagal login Admin Utama: ' + (err.message || err));
+            } finally {
+                btn.disabled = false;
+                btn.textContent = origText;
             }
         }
 
-        function loginKasirAdmin() {
-            const val = document.getElementById('login-kasir-select').value;
-            const pinInput = document.getElementById('login-kasir-pin').value;
-            const [nama, pinDb] = val.split('|');
+        async function loginKasirAdmin() {
+            const adminId = document.getElementById('login-kasir-select').value;
+            const pinInput = document.getElementById('login-kasir-pin').value.trim();
+            if (!adminId) {
+                alert('Belum ada akun kasir yang dipilih.');
+                return;
+            }
+            if (!pinInput) {
+                alert('PIN Kasir wajib diisi.');
+                return;
+            }
+            if (!window.convexClient) {
+                alert('Koneksi server belum siap. Mohon tunggu sebentar.');
+                return;
+            }
 
-            if (pinInput === pinDb || pinInput === '1234') {
-                currentRole = 'kecil';
-                currentAdminName = nama;
-                
-                localStorage.setItem('upj_session', JSON.stringify({ role: currentRole, name: currentAdminName }));
+            const btn = document.getElementById('login-kasir-submit-btn');
+            const origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Memverifikasi...';
 
+            try {
+                const res = await window.convexClient.mutation('upj:loginKasir', {
+                    adminId,
+                    pin: pinInput
+                });
+
+                if (!res || !res.ok) {
+                    alert(res?.error || 'PIN Kasir salah!');
+                    return;
+                }
+
+                saveSession(res);
+                window.subscribeAdminDashboard(res.sessionToken);
                 closeLoginModal();
                 switchView('admin');
                 updateNavbarUI();
                 renderAvatar();
-
-            } else {
-                alert('PIN Kasir Salah!');
+            } catch (err) {
+                alert('Gagal login kasir: ' + (err.message || err));
+            } finally {
+                btn.disabled = false;
+                btn.textContent = origText;
             }
         }
 
-        function logoutAdmin() {
-            localStorage.removeItem('upj_session');
-            currentRole = null;
-            currentAdminName = '';
+        async function logoutAdmin() {
+            const token = getSessionToken();
+            clearSessionState();
+            if (token && window.convexClient) {
+                try {
+                    await window.convexClient.mutation('upj:logout', { sessionToken: token });
+                } catch (e) {}
+            }
             switchView('etalase');
-            document.getElementById('nav-text-pengurus').textContent = 'Masuk Pengurus';
-            document.getElementById('nav-icon-pengurus').setAttribute('data-lucide', 'shield-check');
-            document.getElementById('nav-btn-pengurus').onclick = openLoginModal;
-            lucide.createIcons();
+            resetNavbarLoginButton();
+            renderAvatar();
+        }
+
+        function resetNavbarLoginButton() {
+            const btn = document.getElementById('nav-btn-pengurus');
+            const icon = document.getElementById('nav-icon-pengurus');
+            const text = document.getElementById('nav-text-pengurus');
+            if (text) text.textContent = 'Masuk Pengurus';
+            if (icon) icon.setAttribute('data-lucide', 'shield-check');
+            if (btn) btn.onclick = openLoginModal;
+            if (window.lucide) lucide.createIcons();
         }
 
         // ADMIN PANEL SETUP & RENDERING
@@ -1268,16 +1582,16 @@
                 infoDisplay.textContent = currentAdminName;
 
                 tabsContainer.innerHTML = `
-                    <button onclick="switchAdminTab('barang')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-primary text-white shadow-sm transition flex items-center space-x-2"><i data-lucide="package" class="w-4 h-4"></i><span>Kelola Barang</span></button>
-                    <button onclick="switchAdminTab('kasir')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="calculator" class="w-4 h-4"></i><span>Kasir POS</span></button>
-                    <button onclick="switchAdminTab('pantauan')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="activity" class="w-4 h-4"></i><span>Pantauan Live</span></button>
-                    <button onclick="switchAdminTab('admins')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="users" class="w-4 h-4"></i><span>Kelola Admin</span></button>
-                    <button onclick="switchAdminTab('keuangan')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="pie-chart" class="w-4 h-4"></i><span>Keuangan</span></button>
+                    <button data-admin-tab="barang" onclick="switchAdminTab('barang', this)" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-primary text-white shadow-sm transition flex items-center space-x-2"><i data-lucide="package" class="w-4 h-4"></i><span>Kelola Barang</span></button>
+                    <button data-admin-tab="kasir" onclick="switchAdminTab('kasir', this)" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="calculator" class="w-4 h-4"></i><span>Kasir POS</span></button>
+                    <button data-admin-tab="pantauan" onclick="switchAdminTab('pantauan', this)" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="activity" class="w-4 h-4"></i><span>Pantauan Live</span></button>
+                    <button data-admin-tab="admins" onclick="switchAdminTab('admins', this)" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="users" class="w-4 h-4"></i><span>Kelola Admin</span></button>
+                    <button data-admin-tab="keuangan" onclick="switchAdminTab('keuangan', this)" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="pie-chart" class="w-4 h-4"></i><span>Keuangan</span></button>
                 `;
                 document.getElementById('barang-section-title').textContent = 'Daftar Barang UPJ';
                 document.getElementById('btn-tambah-barang').classList.remove('hidden');
                 document.getElementById('btn-hapus-semua').classList.remove('hidden');
-                document.querySelectorAll('.th-modal-col, .th-action-col').forEach(el => el.classList.remove('hidden'));
+                document.querySelectorAll('.th-modal-col').forEach(el => el.classList.remove('hidden'));
                 switchAdminTab('barang');
             } else {
                 roleBadge.textContent = 'Admin Kasir';
@@ -1285,55 +1599,63 @@
                 infoDisplay.textContent = `Kasir: ${currentAdminName}`;
 
                 tabsContainer.innerHTML = `
-                    <button onclick="switchAdminTab('kasir')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-primary text-white shadow-sm transition flex items-center space-x-2"><i data-lucide="calculator" class="w-4 h-4"></i><span>Kasir POS</span></button>
-                    <button onclick="switchAdminTab('barang')" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="package" class="w-4 h-4"></i><span>Daftar Stok</span></button>
+                    <button data-admin-tab="kasir" onclick="switchAdminTab('kasir', this)" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-primary text-white shadow-sm transition flex items-center space-x-2"><i data-lucide="calculator" class="w-4 h-4"></i><span>Kasir POS</span></button>
+                    <button data-admin-tab="barang" onclick="switchAdminTab('barang', this)" class="admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2"><i data-lucide="package" class="w-4 h-4"></i><span>Daftar Stok</span></button>
                 `;
-                document.getElementById('barang-section-title').textContent = 'Daftar Stok Barang (Read-Only)';
+                document.getElementById('barang-section-title').textContent = 'Daftar Stok Barang (Mode Kasir)';
                 document.getElementById('btn-tambah-barang').classList.add('hidden');
                 document.getElementById('btn-hapus-semua').classList.add('hidden');
-                document.querySelectorAll('.th-modal-col, .th-action-col').forEach(el => el.classList.remove('hidden'));
+                // Sembunyikan header kolom Harga Modal agar sejajar dengan sel <td> di mode Kasir
+                document.querySelectorAll('.th-modal-col').forEach(el => el.classList.add('hidden'));
                 switchAdminTab('kasir');
             }
-            lucide.createIcons();
+            if (window.lucide) lucide.createIcons();
         }
 
         function switchAdminTab(tabName) {
+            currentAdminTab = tabName;
             document.querySelectorAll('.admin-tab-content').forEach(el => el.classList.add('hidden'));
             document.querySelectorAll('.admin-tab-btn').forEach(btn => {
-                btn.className = "admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2";
+                const isActive = btn.getAttribute('data-admin-tab') === tabName;
+                if (isActive) {
+                    btn.className = "admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-primary text-white shadow-sm transition flex items-center space-x-2";
+                } else {
+                    btn.className = "admin-tab-btn px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-white dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 transition flex items-center space-x-2";
+                }
             });
 
-            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
-            event?.currentTarget?.classList?.add('bg-primary', 'text-white', 'shadow-sm');
-            event?.currentTarget?.classList?.remove('bg-white', 'dark:bg-slate-800', 'text-gray-600', 'dark:text-gray-300', 'hover:bg-gray-100', 'dark:hover:bg-slate-700');
-
+            document.getElementById(`tab-${tabName}`)?.classList.remove('hidden');
             renderAdminPanelData(tabName);
-            lucide.createIcons();
+            if (window.lucide) lucide.createIcons();
         }
 
-        function renderAdminPanelData(tab = 'barang') {
-            const barangList = window.dbData.barang || [];
-            const transaksiList = window.dbData.transaksi || [];
-            const adminList = window.dbData.admin || [];
+        function renderAdminPanelData(tab = currentAdminTab || 'barang') {
+            const barangList = window.adminData?.barang || [];
+            const transaksiList = window.adminData?.transaksi || [];
+            const adminList = window.adminData?.admin || [];
+            const isKasir = currentRole === 'kecil';
 
             if (tab === 'barang') {
                 const tbody = document.getElementById('admin-product-table');
+                const colSpan = isKasir ? 6 : 7;
                 if (barangList.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-400">Belum ada barang di inventaris.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="p-6 text-center text-gray-400">Belum ada barang di inventaris.</td></tr>`;
                     return;
                 }
                 tbody.innerHTML = barangList.map(p => `
                     <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50 border-b border-gray-100 dark:border-slate-700">
-                        <td class="p-4 font-semibold text-gray-900 dark:text-gray-100">${p.nama}</td>
-                        <td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-slate-700 text-primary">${p.kategori}</span></td>
-                        <td class="p-4 font-mono text-xs text-gray-500 dark:text-gray-400">${p.barcode}</td>
-                        <td class="p-4 font-bold text-gray-800 dark:text-gray-200">${p.stok} ${p.satuan}</td>
-                        <td class="p-4 text-gray-600 dark:text-gray-300 ${currentRole === 'kecil' ? 'hidden' : ''}">Rp ${p.hargaModal.toLocaleString('id-ID')}</td>
-                        <td class="p-4 font-bold text-primary">Rp ${p.hargaJual.toLocaleString('id-ID')}</td>
-                        <td class="p-4 text-center space-x-2">
-                            <button onclick="openRestockModal('${p._id}')" class="p-2 rounded-lg bg-green-50 dark:bg-slate-700 text-green-600 dark:text-green-300 hover:bg-green-100" title="Restock / Barang Masuk"><i data-lucide="plus-circle" class="w-4 h-4"></i></button>
-                            <button onclick="openProductModal('${p._id}')" class="p-2 rounded-lg bg-blue-50 dark:bg-slate-700 text-blue-600 dark:text-blue-300 hover:bg-blue-100 ${currentRole === 'kecil' ? 'hidden' : ''}" title="Edit"><i data-lucide="edit" class="w-4 h-4"></i></button>
-                            <button onclick="deleteProduct('${p._id}')" class="p-2 rounded-lg bg-red-50 dark:bg-slate-700 text-red-600 dark:text-red-300 hover:bg-red-100 ${currentRole === 'kecil' ? 'hidden' : ''}" title="Hapus"><i data-lucide="trash" class="w-4 h-4"></i></button>
+                        <td class="p-4 font-semibold text-gray-900 dark:text-gray-100">${escapeHtml(p.nama)}</td>
+                        <td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-slate-700 text-primary">${escapeHtml(p.kategori)}</span></td>
+                        <td class="p-4 font-mono text-xs text-gray-500 dark:text-gray-400">${escapeHtml(p.barcode)}</td>
+                        <td class="p-4 font-bold text-gray-800 dark:text-gray-200">${escapeHtml(p.stok)} ${escapeHtml(p.satuan)}</td>
+                        ${isKasir ? '' : `<td class="p-4 text-gray-600 dark:text-gray-300">${formatRupiah(p.hargaModal)}</td>`}
+                        <td class="p-4 font-bold text-primary">${formatRupiah(p.hargaJual)}</td>
+                        <td class="p-4 text-center space-x-2 whitespace-nowrap">
+                            <button onclick="openRestockModal('${escapeHtml(p._id)}')" class="p-2 rounded-lg bg-green-50 dark:bg-slate-700 text-green-600 dark:text-green-300 hover:bg-green-100" title="Restock / Barang Masuk"><i data-lucide="plus-circle" class="w-4 h-4"></i></button>
+                            ${isKasir ? '' : `
+                                <button onclick="openProductModal('${escapeHtml(p._id)}')" class="p-2 rounded-lg bg-blue-50 dark:bg-slate-700 text-blue-600 dark:text-blue-300 hover:bg-blue-100" title="Edit"><i data-lucide="edit" class="w-4 h-4"></i></button>
+                                <button onclick="deleteProduct('${escapeHtml(p._id)}')" class="p-2 rounded-lg bg-red-50 dark:bg-slate-700 text-red-600 dark:text-red-300 hover:bg-red-100" title="Hapus"><i data-lucide="trash" class="w-4 h-4"></i></button>
+                            `}
                         </td>
                     </tr>
                 `).join('');
@@ -1348,84 +1670,174 @@
                 }
                 tbody.innerHTML = salesTrx.map(t => `
                     <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50 border-b border-gray-100 dark:border-slate-700">
-                        <td class="p-4 text-gray-500 dark:text-gray-400 text-xs">${t.tanggal}</td>
-                        <td class="p-4 font-semibold text-emerald-700 dark:text-emerald-400">${t.kasir}</td>
-                        <td class="p-4 font-bold text-gray-800 dark:text-gray-200">${t.pembeli}</td>
-                        <td class="p-4 text-xs text-gray-600 dark:text-gray-300">${(t.items || []).map(i => `${i.nama} (${i.qty}x)`).join(', ')}</td>
-                        <td class="p-4 font-bold text-gray-900 dark:text-gray-100">Rp ${t.total.toLocaleString('id-ID')}</td>
-                        <td class="p-4 font-bold text-primary">Rp ${(t.laba || 0).toLocaleString('id-ID')}</td>
+                        <td class="p-4 text-gray-500 dark:text-gray-400 text-xs">${escapeHtml(t.tanggal)}</td>
+                        <td class="p-4 font-semibold text-emerald-700 dark:text-emerald-400">${escapeHtml(t.kasir)}</td>
+                        <td class="p-4 font-bold text-gray-800 dark:text-gray-200">${escapeHtml(t.pembeli)}</td>
+                        <td class="p-4 text-xs text-gray-600 dark:text-gray-300">${(t.items || []).map(i => `${escapeHtml(i.nama)} (${escapeHtml(i.qty)}x)`).join(', ')}</td>
+                        <td class="p-4 font-bold text-gray-900 dark:text-gray-100">${formatRupiah(t.total)}</td>
+                        <td class="p-4 font-bold text-primary">${formatRupiah(t.laba || 0)}</td>
                     </tr>
                 `).join('');
             } else if (tab === 'admins') {
                 const tbody = document.getElementById('admin-users-table');
-                const kasirList = adminList.filter(a => a.role === 'Kasir');
-                tbody.innerHTML = kasirList.map(a => `
-                    <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50 border-b border-gray-100 dark:border-slate-700">
-                        <td class="p-4 font-semibold text-gray-900 dark:text-gray-100">${a.nama}</td>
-                        <td class="p-4 font-mono text-gray-500 dark:text-gray-400">${a.pin}</td>
-                        <td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-slate-700 text-blue-700 dark:text-blue-300">${a.role}</span></td>
-                        <td class="p-4 text-center space-x-2">
-                            <button onclick="openAdminModal('${a._id}')" class="p-2 rounded-lg bg-blue-50 dark:bg-slate-700 text-blue-600 dark:text-blue-300 hover:bg-blue-100"><i data-lucide="edit" class="w-4 h-4"></i></button>
-                            <button onclick="deleteAdmin('${a._id}')" class="p-2 rounded-lg bg-red-50 dark:bg-slate-700 text-red-600 dark:text-red-300 hover:bg-red-100"><i data-lucide="trash" class="w-4 h-4"></i></button>
-                        </td>
-                    </tr>
-                `).join('');
+                if (adminList.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-gray-400">Belum ada akun kasir tambahan.</td></tr>`;
+                } else {
+                    tbody.innerHTML = adminList.map(a => `
+                        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50 border-b border-gray-100 dark:border-slate-700">
+                            <td class="p-4 font-semibold text-gray-900 dark:text-gray-100">${escapeHtml(a.nama)}</td>
+                            <td class="p-4 font-mono text-gray-400 tracking-widest">••••••</td>
+                            <td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-slate-700 text-blue-700 dark:text-blue-300">${escapeHtml(a.role)}</span></td>
+                            <td class="p-4 text-center space-x-2">
+                                <button onclick="openAdminModal('${escapeHtml(a._id)}')" class="p-2 rounded-lg bg-blue-50 dark:bg-slate-700 text-blue-600 dark:text-blue-300 hover:bg-blue-100" title="Edit"><i data-lucide="edit" class="w-4 h-4"></i></button>
+                                <button onclick="deleteAdmin('${escapeHtml(a._id)}')" class="p-2 rounded-lg bg-red-50 dark:bg-slate-700 text-red-600 dark:text-red-300 hover:bg-red-100" title="Hapus"><i data-lucide="trash" class="w-4 h-4"></i></button>
+                            </td>
+                        </tr>
+                    `).join('');
+                }
 
-                const notaConfig = adminList.find(a => a.role === 'config_nota') || { title: "UPJ SMK MAMBA'UL HISAN", note: "Barang yang sudah dibeli tidak dapat ditukar kembali.", footer: "TERIMA KASIH ATAS KUNJUNGAN ANDA" };
+                const notaConfig = window.adminData?.notaSettings || getNotaSettings();
                 document.getElementById('setting-nota-title').value = notaConfig.title || "UPJ SMK MAMBA'UL HISAN";
                 document.getElementById('setting-nota-note').value = notaConfig.note || "";
                 document.getElementById('setting-nota-footer').value = notaConfig.footer || "TERIMA KASIH ATAS KUNJUNGAN ANDA";
-
-                const waConfig = adminList.find(a => a.role === 'config_wa');
-                if (waConfig) {
-                    document.getElementById('config-wa-input').value = waConfig.pin;
-                }
+                document.getElementById('config-wa-input').value = window.adminData?.waNumber || window.publicCatalog?.waNumber || '';
             } else if (tab === 'keuangan') {
-                renderFinanceTable(transaksiList);
+                renderFinanceTable();
+            }
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // --- CRUD BARANG (Sebelumnya hilang — kini lengkap & aman) ---
+        function openProductModal(id = null) {
+            if (currentRole !== 'utama') {
+                alert('Hanya Admin Utama yang dapat menambah atau mengedit barang.');
+                return;
+            }
+            const form = document.getElementById('product-form');
+            const title = document.getElementById('product-modal-title');
+            form.reset();
+
+            if (id) {
+                const p = (window.adminData?.barang || []).find(item => item._id === id);
+                if (!p) return alert('Data barang tidak ditemukan.');
+                title.textContent = 'Edit Barang';
+                document.getElementById('edit-product-id').value = p._id;
+                document.getElementById('form-name').value = p.nama || '';
+                document.getElementById('form-category').value = p.kategori || 'Lainnya';
+                document.getElementById('form-barcode').value = p.barcode || '';
+                document.getElementById('form-stock').value = Number(p.stok ?? 0);
+                document.getElementById('form-cost').value = Number(p.hargaModal ?? 0);
+                document.getElementById('form-price').value = Number(p.hargaJual ?? 0);
+                document.getElementById('form-unit').value = p.satuan || 'pcs';
+            } else {
+                title.textContent = 'Tambah Barang Baru';
+                document.getElementById('edit-product-id').value = '';
+                document.getElementById('form-stock').value = 0;
+                document.getElementById('form-cost').value = 0;
+                document.getElementById('form-price').value = 0;
+                document.getElementById('form-unit').value = 'pcs';
+            }
+            document.getElementById('product-modal').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeProductModal() {
+            document.getElementById('product-modal').classList.add('hidden');
+        }
+
+        async function saveProduct(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-product-id').value.trim();
+            const payload = {
+                sessionToken: getSessionToken(),
+                ...(id ? { id } : {}),
+                nama: document.getElementById('form-name').value.trim(),
+                kategori: document.getElementById('form-category').value,
+                barcode: document.getElementById('form-barcode').value.trim(),
+                stok: Number(document.getElementById('form-stock').value),
+                hargaModal: Number(document.getElementById('form-cost').value),
+                hargaJual: Number(document.getElementById('form-price').value),
+                satuan: document.getElementById('form-unit').value.trim()
+            };
+
+            try {
+                await window.convexClient.mutation('upj:saveBarang', payload);
+                closeProductModal();
+                alert(id ? 'Barang berhasil diperbarui!' : 'Barang baru berhasil ditambahkan!');
+            } catch (err) {
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal menyimpan barang: ' + (err.message || err));
             }
         }
 
-        // --- PENGATURAN NOTA DINAMIS ---
+        async function deleteProduct(id) {
+            if (currentRole !== 'utama') return;
+            if (!confirm('Yakin ingin menghapus barang ini?')) return;
+            try {
+                await window.convexClient.mutation('upj:deleteBarang', {
+                    sessionToken: getSessionToken(),
+                    id
+                });
+                alert('Barang berhasil dihapus.');
+            } catch (err) {
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal menghapus barang: ' + (err.message || err));
+            }
+        }
+
+        async function deleteAllProductsConfirm() {
+            if (currentRole !== 'utama') return;
+            const barangList = window.adminData?.barang || [];
+            if (barangList.length === 0) {
+                alert('Inventaris barang sudah kosong.');
+                return;
+            }
+
+            if (confirm('PERINGATAN: Apakah Anda yakin ingin menghapus SELURUH barang di inventaris secara permanen?')) {
+                try {
+                    await window.convexClient.mutation('upj:deleteAllBarang', {
+                        sessionToken: getSessionToken()
+                    });
+                    alert('Semua barang berhasil dihapus!');
+                } catch (err) {
+                    if (isSessionError(err)) return window.handleSessionExpired();
+                    alert('Gagal menghapus semua barang: ' + (err.message || err));
+                }
+            }
+        }
+
+        // --- PENGATURAN NOTA DINAMIS (Tersinkron ke Convex) ---
         async function saveNotaSettings() {
             const title = document.getElementById('setting-nota-title').value.trim();
             const note = document.getElementById('setting-nota-note').value.trim();
             const footer = document.getElementById('setting-nota-footer').value.trim();
 
-            const existingNota = (window.dbData.admin || []).find(a => a.role === 'config_nota');
-            if (existingNota) {
-                try {
-                    await window.convexClient.mutation("upj:deleteAdmin", { id: existingNota._id });
-                } catch (e) {}
-            }
-
             try {
-                await window.convexClient.mutation("upj:saveAdmin", {
-                    nama: "Config Nota",
-                    pin: title,
-                    role: "config_nota"
+                await window.convexClient.mutation('upj:saveNotaSettings', {
+                    sessionToken: getSessionToken(),
+                    title,
+                    note,
+                    footer
                 });
-                localStorage.setItem('upj_nota_settings', JSON.stringify({ title, note, footer }));
                 alert('Pengaturan nota berhasil disimpan secara realtime!');
             } catch (err) {
-                localStorage.setItem('upj_nota_settings', JSON.stringify({ title, note, footer }));
-                alert('Pengaturan nota disimpan secara lokal!');
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal menyimpan pengaturan nota: ' + (err.message || err));
             }
         }
 
         function getNotaSettings() {
-            const local = JSON.parse(localStorage.getItem('upj_nota_settings'));
-            if (local) return local;
-            const dbNota = (window.dbData.admin || []).find(a => a.role === 'config_nota');
-            return {
-                title: dbNota ? dbNota.pin : "UPJ SMK MAMBA'UL HISAN",
+            return window.adminData?.notaSettings || window.publicCatalog?.notaSettings || {
+                title: "UPJ SMK MAMBA'UL HISAN",
                 note: "Barang yang sudah dibeli tidak dapat ditukar kembali.",
                 footer: "TERIMA KASIH ATAS KUNJUNGAN ANDA"
             };
         }
 
-        // --- BARANG MASUK / RESTOCK ---
+        // --- BARANG MASUK / RESTOCK (Tersinkron ke Convex) ---
         function openRestockModal(productId) {
-            const p = window.dbData.barang.find(item => item._id === productId);
+            const p = (window.adminData?.barang || []).find(item => item._id === productId);
             if (!p) return;
             document.getElementById('restock-product-id').value = p._id;
             document.getElementById('restock-product-info').textContent = `Barang: ${p.nama} (Stok Saat Ini: ${p.stok} ${p.satuan})`;
@@ -1439,50 +1851,35 @@
 
         async function submitRestock() {
             const productId = document.getElementById('restock-product-id').value;
-            const addQty = parseInt(document.getElementById('restock-qty-input').value) || 0;
-            if (addQty <= 0) return;
-
-            const p = window.dbData.barang.find(item => item._id === productId);
-            if (!p) return;
-
-            const newStok = p.stok + addQty;
-            const payload = {
-                id: p._id,
-                nama: p.nama,
-                kategori: p.kategori,
-                barcode: p.barcode,
-                stok: newStok,
-                hargaModal: p.hargaModal,
-                hargaJual: p.hargaJual,
-                satuan: p.satuan
-            };
-
-            let restockHistory = JSON.parse(localStorage.getItem('upj_restock_history')) || [];
-            const tanggalStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-            restockHistory.push({ tanggal: tanggalStr, nama: p.nama, qty: addQty });
-            localStorage.setItem('upj_restock_history', JSON.stringify(restockHistory));
+            const addQty = parseInt(document.getElementById('restock-qty-input').value, 10) || 0;
+            if (addQty <= 0) return alert('Jumlah restock harus minimal 1.');
 
             try {
-                await window.convexClient.mutation("upj:saveBarang", payload);
+                const res = await window.convexClient.mutation('upj:restockBarang', {
+                    sessionToken: getSessionToken(),
+                    id: productId,
+                    qty: addQty
+                });
                 closeRestockModal();
-                alert(`Berhasil menambah stok ${p.nama} sebanyak ${addQty} ${p.satuan}!`);
-                renderAdminPanelData('barang');
+                alert(`Berhasil menambah stok ${res.nama} sebanyak ${res.qty} (total stok: ${res.newStok})!`);
             } catch (err) {
-                alert('Gagal restock: ' + err.message);
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal restock: ' + (err.message || err));
             }
         }
 
         function openRestockHistoryModal() {
             const tbody = document.getElementById('restock-history-table-body');
-            const history = JSON.parse(localStorage.getItem('upj_restock_history')) || [];
+            const history = window.adminData?.restockHistory || [];
             if (history.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-gray-400">Belum ada riwayat barang masuk.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-gray-400">Belum ada riwayat barang masuk.</td></tr>`;
             } else {
-                tbody.innerHTML = history.slice().reverse().map(h => `
+                tbody.innerHTML = history.map(h => `
                     <tr class="border-b dark:border-slate-700">
-                        <td class="p-3 text-xs text-gray-500">${h.tanggal}</td>
-                        <td class="p-3 font-semibold">${h.nama}</td>
-                        <td class="p-3 text-center text-green-600 font-bold">+${h.qty}</td>
+                        <td class="p-3 text-xs text-gray-500">${escapeHtml(h.tanggal)}</td>
+                        <td class="p-3 font-semibold">${escapeHtml(h.nama)}</td>
+                        <td class="p-3 text-xs text-gray-500">${escapeHtml(h.petugas || '-')}</td>
+                        <td class="p-3 text-center text-green-600 font-bold">+${escapeHtml(h.qty)}</td>
                     </tr>
                 `).join('');
             }
@@ -1493,27 +1890,7 @@
             document.getElementById('restock-history-modal').classList.add('hidden');
         }
 
-        // --- FITUR: HAPUS SEMUA BARANG ---
-        async function deleteAllProductsConfirm() {
-            const barangList = window.dbData.barang || [];
-            if (barangList.length === 0) {
-                alert('Inventaris barang sudah kosong.');
-                return;
-            }
-
-            if (confirm('PERINGATAN: Apakah Anda yakin ingin menghapus SELURUH barang di inventaris secara permanen?')) {
-                try {
-                    for (const p of barangList) {
-                        await window.convexClient.mutation("upj:deleteBarang", { id: p._id });
-                    }
-                    alert('Semua barang berhasil dihapus!');
-                } catch (err) {
-                    alert('Gagal menghapus sebagian barang: ' + err.message);
-                }
-            }
-        }
-
-        // --- KEUANGAN (FILTER TANGGAL, BIAYA, SUNTIK MODAL) ---
+        // --- KEUANGAN (Tersinkron ke Convex + Filter Tanggal Berfungsi Penuh) ---
         function openBiayaModal() {
             document.getElementById('biaya-desc').value = '';
             document.getElementById('biaya-amount').value = '';
@@ -1528,41 +1905,54 @@
         }
         function closeSuntikModal() { document.getElementById('suntik-modal').classList.add('hidden'); }
 
-               function submitBiaya() {
+        async function submitBiaya() {
             const desc = document.getElementById('biaya-desc').value.trim();
             const amount = parseFloat(document.getElementById('biaya-amount').value) || 0;
             if (!desc || amount <= 0) {
                 alert('Mohon isi keterangan dan nominal biaya dengan benar.');
                 return;
             }
-            let customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
-            const tanggalStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-            customTrx.push({ id: 'exp_' + Date.now(), type: 'EXPENSE', tanggal: tanggalStr, desc: `Biaya: ${desc}`, amount: amount });
-            localStorage.setItem('upj_custom_fin', JSON.stringify(customTrx));
-            closeBiayaModal();
-            alert('Biaya operasional berhasil dicatat!');
-            renderAdminPanelData('keuangan');
+            try {
+                await window.convexClient.mutation('upj:addKeuanganEntry', {
+                    sessionToken: getSessionToken(),
+                    type: 'EXPENSE',
+                    desc,
+                    amount
+                });
+                closeBiayaModal();
+                alert('Biaya operasional berhasil dicatat!');
+            } catch (err) {
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal menyimpan biaya: ' + (err.message || err));
+            }
         }
 
-        function submitSuntikModal() {
+        async function submitSuntikModal() {
             const desc = document.getElementById('suntik-desc').value.trim();
             const amount = parseFloat(document.getElementById('suntik-amount').value) || 0;
             if (!desc || amount <= 0) {
                 alert('Mohon isi keterangan dan nominal suntikan modal dengan benar.');
                 return;
             }
-            let customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
-            const tanggalStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-            customTrx.push({ id: 'inj_' + Date.now(), type: 'INJECTION', tanggal: tanggalStr, desc: `Suntik Modal: ${desc}`, amount: amount });
-            localStorage.setItem('upj_custom_fin', JSON.stringify(customTrx));
-            closeSuntikModal();
-            alert('Suntikan modal berhasil dicatat!');
-            renderAdminPanelData('keuangan');
+            try {
+                await window.convexClient.mutation('upj:addKeuanganEntry', {
+                    sessionToken: getSessionToken(),
+                    type: 'INJECTION',
+                    desc,
+                    amount
+                });
+                closeSuntikModal();
+                alert('Suntikan modal berhasil dicatat!');
+            } catch (err) {
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal menyimpan suntikan modal: ' + (err.message || err));
+            }
         }
 
-        async function editFinanceItem(sourceType, itemId, customIdx) {
+        async function editFinanceItem(sourceType, itemId) {
+            if (!itemId) return;
             if (sourceType === 'SALE') {
-                const trx = (window.dbData.transaksi || []).find(t => t._id === itemId);
+                const trx = (window.adminData?.transaksi || []).find(t => t._id === itemId);
                 if (!trx) return alert('Data penjualan tidak ditemukan.');
                 const newPembeli = prompt('Edit Nama Pembeli:', trx.pembeli || '');
                 if (newPembeli === null) return;
@@ -1572,161 +1962,228 @@
                 if (!newPembeli.trim() || isNaN(newTotal) || newTotal < 0) return alert('Nama pembeli atau nominal tidak valid.');
                 const newLaba = Math.max(0, (trx.laba || 0) + (newTotal - trx.total));
                 try {
-                    await window.convexClient.mutation("upj:updateTransaksi", { id: itemId, pembeli: newPembeli.trim(), total: newTotal, laba: newLaba });
+                    await window.convexClient.mutation('upj:updateTransaksi', {
+                        sessionToken: getSessionToken(),
+                        id: itemId,
+                        pembeli: newPembeli.trim(),
+                        total: newTotal,
+                        laba: newLaba
+                    });
                     alert('Riwayat penjualan berhasil diperbarui!');
-                } catch (err) { alert('Gagal mengedit penjualan: ' + err.message); }
+                } catch (err) {
+                    if (isSessionError(err)) return window.handleSessionExpired();
+                    alert('Gagal mengedit penjualan: ' + (err.message || err));
+                }
             } else {
-                let customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
-                const target = customTrx[customIdx];
+                const target = (window.adminData?.keuangan || []).find(k => k._id === itemId);
                 if (!target) return alert('Data tidak ditemukan.');
-                const cleanDesc = target.desc.replace(/^(Biaya:\s*|Suntik Modal:\s*)/i, '');
+                const cleanDesc = String(target.desc || '').replace(/^(Biaya:\s*|Suntik Modal:\s*)/i, '');
                 const newDesc = prompt('Edit Keterangan:', cleanDesc);
                 if (newDesc === null) return;
                 const newAmountStr = prompt('Edit Nominal (Rp):', target.amount);
                 if (newAmountStr === null) return;
                 const newAmount = parseFloat(newAmountStr);
                 if (!newDesc.trim() || isNaN(newAmount) || newAmount <= 0) return alert('Keterangan atau nominal tidak valid.');
-                customTrx[customIdx].desc = (target.type === 'EXPENSE' ? 'Biaya: ' : 'Suntik Modal: ') + newDesc.trim();
-                customTrx[customIdx].amount = newAmount;
-                localStorage.setItem('upj_custom_fin', JSON.stringify(customTrx));
-                alert('Data berhasil diperbarui!');
-                renderAdminPanelData('keuangan');
-            }
-        }
-        async function deleteFinanceItem(sourceType, itemId, customIdx) {
-            if (sourceType === 'SALE') {
-                if (!confirm('Yakin hapus riwayat penjualan ini? Stok barang akan otomatis dikembalikan.')) return;
                 try {
-                    await window.convexClient.mutation("upj:deleteTransaksi", { id: itemId });
-                    alert('Riwayat penjualan berhasil dihapus dan stok dikembalikan.');
-                } catch (err) { alert('Gagal menghapus penjualan: ' + err.message); }
-            } else {
-                if (!confirm('Yakin ingin menghapus catatan arus kas ini?')) return;
-                let customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
-                customTrx.splice(customIdx, 1);
-                localStorage.setItem('upj_custom_fin', JSON.stringify(customTrx));
-                alert('Catatan arus kas berhasil dihapus.');
-                renderAdminPanelData('keuangan');
+                    await window.convexClient.mutation('upj:updateKeuanganEntry', {
+                        sessionToken: getSessionToken(),
+                        id: itemId,
+                        desc: newDesc.trim(),
+                        amount: newAmount
+                    });
+                    alert('Data berhasil diperbarui!');
+                } catch (err) {
+                    if (isSessionError(err)) return window.handleSessionExpired();
+                    alert('Gagal memperbarui catatan: ' + (err.message || err));
+                }
             }
         }
 
-        function renderFinanceTable(transaksiList, filteredList = null) {
-            const tbody = document.getElementById('finance-history-table');
-            const customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
-            let allTrx = [
-                ...transaksiList.map(t => ({ _id: t._id, type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items })),
-                ...customTrx.map((c, idx) => ({ ...c, _customIdx: idx }))
+        async function deleteFinanceItem(sourceType, itemId) {
+            if (!itemId) return;
+            if (sourceType === 'SALE') {
+                if (!confirm('Yakin hapus riwayat penjualan ini? Stok barang akan otomatis dikembalikan.')) return;
+                try {
+                    await window.convexClient.mutation('upj:deleteTransaksi', {
+                        sessionToken: getSessionToken(),
+                        id: itemId
+                    });
+                    alert('Riwayat penjualan berhasil dihapus dan stok dikembalikan.');
+                } catch (err) {
+                    if (isSessionError(err)) return window.handleSessionExpired();
+                    alert('Gagal menghapus penjualan: ' + (err.message || err));
+                }
+            } else {
+                if (!confirm('Yakin ingin menghapus catatan arus kas ini?')) return;
+                try {
+                    await window.convexClient.mutation('upj:deleteKeuanganEntry', {
+                        sessionToken: getSessionToken(),
+                        id: itemId
+                    });
+                    alert('Catatan arus kas berhasil dihapus.');
+                } catch (err) {
+                    if (isSessionError(err)) return window.handleSessionExpired();
+                    alert('Gagal menghapus catatan: ' + (err.message || err));
+                }
+            }
+        }
+
+        function parseEntryTimestamp(entry) {
+            if (typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp)) {
+                return entry.timestamp;
+            }
+            if (typeof entry._creationTime === 'number' && Number.isFinite(entry._creationTime)) {
+                return entry._creationTime;
+            }
+            const parsed = Date.parse(entry.tanggal || '');
+            return Number.isFinite(parsed) ? parsed : 0;
+        }
+
+        function buildCombinedFinanceList() {
+            const transaksiList = window.adminData?.transaksi || [];
+            const keuanganList = window.adminData?.keuangan || [];
+
+            const combined = [
+                ...transaksiList.map(t => ({
+                    _id: t._id,
+                    type: 'SALE',
+                    tanggal: t.tanggal,
+                    timestamp: parseEntryTimestamp(t),
+                    kasir: t.kasir,
+                    desc: `Penjualan ke ${t.pembeli}`,
+                    total: Number(t.total || 0),
+                    laba: Number(t.laba || 0),
+                    items: t.items || []
+                })),
+                ...keuanganList.map(k => ({
+                    _id: k._id,
+                    type: k.type,
+                    tanggal: k.tanggal,
+                    timestamp: parseEntryTimestamp(k),
+                    desc: k.desc,
+                    amount: Number(k.amount || 0)
+                }))
             ];
-            if (filteredList) allTrx = filteredList;
+
+            combined.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+            if (financeDateFilter) {
+                return combined.filter(entry =>
+                    entry.timestamp >= financeDateFilter.startMs &&
+                    entry.timestamp <= financeDateFilter.endMs
+                );
+            }
+            return combined;
+        }
+
+        function renderFinanceTable() {
+            const tbody = document.getElementById('finance-history-table');
+            const allTrx = buildCombinedFinanceList();
 
             let totalOmzet = 0, totalModal = 0, totalExpense = 0, totalInjection = 0, totalLabaBersih = 0;
 
             if (allTrx.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-gray-400">Tidak ada riwayat keuangan.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-gray-400">Tidak ada riwayat keuangan pada rentang ini.</td></tr>`;
             } else {
-                tbody.innerHTML = allTrx.slice().reverse().map(t => {
-                    const idxParam = t._customIdx !== undefined ? t._customIdx : -1;
-                    const actionBtns = `<div class="inline-flex items-center space-x-1 ml-2"><button onclick="editFinanceItem('${t.type}', '${t._id || ''}', ${idxParam})" title="Edit" class="p-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 transition"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="deleteFinanceItem('${t.type}', '${t._id || ''}', ${idxParam})" title="Hapus" class="p-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/40 dark:text-red-300 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div>`;
+                tbody.innerHTML = allTrx.map(t => {
+                    const actionBtns = `<div class="inline-flex items-center space-x-1 ml-2"><button onclick="editFinanceItem('${escapeHtml(t.type)}', '${escapeHtml(t._id || '')}')" title="Edit" class="p-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 transition"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button onclick="deleteFinanceItem('${escapeHtml(t.type)}', '${escapeHtml(t._id || '')}')" title="Hapus" class="p-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/40 dark:text-red-300 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div>`;
                     if (t.type === 'SALE') {
                         totalOmzet += t.total;
                         totalLabaBersih += t.laba;
-                        (t.items || []).forEach(item => { totalModal += (item.hargaModal || 0) * item.qty; });
-                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${t.tanggal}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Penjualan</span></td><td class="p-4 font-semibold">${t.desc}</td><td class="p-4 text-right font-bold text-primary whitespace-nowrap">+Rp ${t.total.toLocaleString('id-ID')}${actionBtns}</td></tr>`;
+                        (t.items || []).forEach(item => { totalModal += (Number(item.hargaModal) || 0) * (Number(item.qty) || 0); });
+                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${escapeHtml(t.tanggal)}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Penjualan</span></td><td class="p-4 font-semibold">${escapeHtml(t.desc)}</td><td class="p-4 text-right font-bold text-primary whitespace-nowrap">+${formatRupiah(t.total)}${actionBtns}</td></tr>`;
                     } else if (t.type === 'EXPENSE') {
                         totalExpense += t.amount;
-                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${t.tanggal}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">Biaya / Keluar</span></td><td class="p-4 font-semibold text-red-600">${t.desc}</td><td class="p-4 text-right font-bold text-red-600 whitespace-nowrap">-Rp ${t.amount.toLocaleString('id-ID')}${actionBtns}</td></tr>`;
-                    } else if (t.type === 'INJECTION') {
+                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${escapeHtml(t.tanggal)}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">Biaya / Keluar</span></td><td class="p-4 font-semibold text-red-600">${escapeHtml(t.desc)}</td><td class="p-4 text-right font-bold text-red-600 whitespace-nowrap">-${formatRupiah(t.amount)}${actionBtns}</td></tr>`;
+                    } else {
                         totalInjection += t.amount;
-                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${t.tanggal}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Suntik Modal</span></td><td class="p-4 font-semibold text-blue-600">${t.desc}</td><td class="p-4 text-right font-bold text-blue-600 whitespace-nowrap">+Rp ${t.amount.toLocaleString('id-ID')}${actionBtns}</td></tr>`;
+                        return `<tr class="border-b dark:border-slate-700"><td class="p-4 text-xs text-gray-500">${escapeHtml(t.tanggal)}</td><td class="p-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Suntik Modal</span></td><td class="p-4 font-semibold text-blue-600">${escapeHtml(t.desc)}</td><td class="p-4 text-right font-bold text-blue-600 whitespace-nowrap">+${formatRupiah(t.amount)}${actionBtns}</td></tr>`;
                     }
                 }).join('');
-                if (typeof lucide !== 'undefined') lucide.createIcons();
+                if (window.lucide) lucide.createIcons();
             }
 
-            document.getElementById('report-income').textContent = `Rp ${totalOmzet.toLocaleString('id-ID')}`;
-            document.getElementById('report-capital').textContent = `Rp ${totalModal.toLocaleString('id-ID')}`;
-            document.getElementById('report-expense').textContent = `Rp ${totalExpense.toLocaleString('id-ID')}`;
-            document.getElementById('report-injection').textContent = `Rp ${totalInjection.toLocaleString('id-ID')}`;
-            document.getElementById('report-profit').textContent = `Rp ${(totalLabaBersih - totalExpense).toLocaleString('id-ID')}`;
+            document.getElementById('report-income').textContent = formatRupiah(totalOmzet);
+            document.getElementById('report-capital').textContent = formatRupiah(totalModal);
+            document.getElementById('report-expense').textContent = formatRupiah(totalExpense);
+            document.getElementById('report-injection').textContent = formatRupiah(totalInjection);
+            document.getElementById('report-profit').textContent = formatRupiah(totalLabaBersih - totalExpense);
         }
 
         function applyFinanceFilter() {
             const startStr = document.getElementById('filter-start-date').value;
             const endStr = document.getElementById('filter-end-date').value;
             if (!startStr || !endStr) return alert('Pilih tanggal mulai dan selesai dengan lengkap.');
-            const transaksiList = window.dbData.transaksi || [];
-            const customTrx = JSON.parse(localStorage.getItem('upj_custom_fin')) || [];
-            let allTrx = [
-                ...transaksiList.map(t => ({ _id: t._id, type: 'SALE', tanggal: t.tanggal, kasir: t.kasir, desc: `Penjualan ke ${t.pembeli}`, total: t.total, laba: t.laba || 0, items: t.items })),
-                ...customTrx.map((c, idx) => ({ ...c, _customIdx: idx }))
-            ];
-            renderFinanceTable(transaksiList, allTrx);
+            const startMs = new Date(`${startStr}T00:00:00`).getTime();
+            const endMs = new Date(`${endStr}T23:59:59.999`).getTime();
+            if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
+                return alert('Rentang tanggal tidak valid.');
+            }
+            financeDateFilter = { startMs, endMs };
+            renderFinanceTable();
         }
 
         function resetFinanceFilter() {
             document.getElementById('filter-start-date').value = '';
             document.getElementById('filter-end-date').value = '';
-            renderFinanceTable(window.dbData.transaksi || []);
+            financeDateFilter = null;
+            renderFinanceTable();
         }
 
         // KELOLA ADMIN MUTASI (UTAMA, KASIR & CONFIG_WA)
         async function updateMainAdminPin() {
             const newPin = document.getElementById('new-main-pin').value.trim();
-            if (!newPin) {
-                alert('PIN baru tidak boleh kosong.');
+            if (newPin.length < 6) {
+                alert('PIN baru Admin Utama minimal 6 karakter/angka.');
                 return;
             }
-
-            const mainAdmin = (window.dbData.admin || []).find(a => a.role === 'utama');
             try {
-                await window.convexClient.mutation("upj:saveAdmin", {
-                    id: mainAdmin ? mainAdmin._id : undefined,
-                    nama: "Admin Utama",
-                    pin: newPin,
-                    role: "utama"
+                await window.convexClient.mutation('upj:updateMainAdminPin', {
+                    sessionToken: getSessionToken(),
+                    newPin
                 });
                 document.getElementById('new-main-pin').value = '';
-                alert('PIN Admin Utama berhasil diperbarui secara realtime!');
+                alert('PIN Admin Utama berhasil diperbarui dan dienkripsi secara realtime!');
             } catch (err) {
-                alert('Gagal memperbarui PIN Utama: ' + err.message);
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal memperbarui PIN Utama: ' + (err.message || err));
             }
         }
 
         async function saveWhatsAppConfig() {
             const rawWa = document.getElementById('config-wa-input').value.trim();
-            const normalizedWa = normalizeWhatsApp(rawWa);
-
-            const existingWa = (window.dbData.admin || []).find(a => a.role === 'config_wa');
-            if (existingWa) {
-                try {
-                    await window.convexClient.mutation("upj:deleteAdmin", { id: existingWa._id });
-                } catch (e) {}
-            }
-
             try {
-                await window.convexClient.mutation("upj:saveAdmin", {
-                    nama: "Nomor WA UPJ",
-                    pin: normalizedWa,
-                    role: "config_wa"
+                const res = await window.convexClient.mutation('upj:saveWhatsAppConfig', {
+                    sessionToken: getSessionToken(),
+                    phone: rawWa
                 });
+                document.getElementById('config-wa-input').value = res.waNumber || rawWa;
                 alert('Nomor WhatsApp tujuan pesanan berhasil disimpan secara realtime!');
             } catch (err) {
-                alert('Gagal menyimpan nomor WhatsApp: ' + err.message);
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal menyimpan nomor WhatsApp: ' + (err.message || err));
             }
         }
 
         function openAdminModal(id = null) {
             document.getElementById('admin-modal').classList.remove('hidden');
+            const pinInput = document.getElementById('form-admin-pin');
+            const pinLabel = document.getElementById('form-admin-pin-label');
             if (id) {
                 document.getElementById('admin-modal-title').textContent = 'Edit Akun Kasir';
-                const a = window.dbData.admin.find(item => item._id === id);
+                const a = (window.adminData?.admin || []).find(item => item._id === id);
+                if (!a) return;
                 document.getElementById('edit-admin-id').value = a._id;
                 document.getElementById('form-admin-name').value = a.nama;
-                document.getElementById('form-admin-pin').value = a.pin;
+                pinInput.value = '';
+                pinInput.required = false;
+                pinLabel.textContent = 'PIN Baru (Kosongkan jika tidak ingin diubah)';
             } else {
                 document.getElementById('admin-modal-title').textContent = 'Tambah Akun Kasir';
                 document.getElementById('admin-form').reset();
                 document.getElementById('edit-admin-id').value = '';
+                pinInput.required = true;
+                pinLabel.textContent = 'PIN Akses (Min. 4 karakter/angka)';
             }
         }
 
@@ -1736,31 +2193,42 @@
 
         async function saveAdminAccount(e) {
             e.preventDefault();
-            const id = document.getElementById('edit-admin-id').value;
-            const nama = document.getElementById('form-admin-name').value;
-            const pin = document.getElementById('form-admin-pin').value;
+            const id = document.getElementById('edit-admin-id').value.trim();
+            const nama = document.getElementById('form-admin-name').value.trim();
+            const pin = document.getElementById('form-admin-pin').value.trim();
+
+            if (!id && pin.length < 4) {
+                alert('PIN kasir minimal 4 karakter/angka.');
+                return;
+            }
 
             try {
-                await window.convexClient.mutation("upj:saveAdmin", {
-                    id: id || undefined,
+                const payload = {
+                    sessionToken: getSessionToken(),
                     nama,
-                    pin,
-                    role: "Kasir"
-                });
+                    ...(id ? { id } : {}),
+                    ...(pin ? { pin } : {})
+                };
+                await window.convexClient.mutation('upj:saveAdmin', payload);
                 closeAdminModal();
                 alert('Akun kasir berhasil disimpan realtime!');
             } catch (err) {
-                alert('Gagal menyimpan kasir: ' + err.message);
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal menyimpan kasir: ' + (err.message || err));
             }
         }
 
         async function deleteAdmin(id) {
-            if (confirm('Yakin ingin menghapus akun kasir ini?')) {
-                try {
-                    await window.convexClient.mutation("upj:deleteAdmin", { id });
-                } catch (err) {
-                    alert('Gagal menghapus kasir: ' + err.message);
-                }
+            if (!confirm('Yakin ingin menghapus akun kasir ini?')) return;
+            try {
+                await window.convexClient.mutation('upj:deleteAdmin', {
+                    sessionToken: getSessionToken(),
+                    id
+                });
+                alert('Akun kasir berhasil dihapus.');
+            } catch (err) {
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal menghapus kasir: ' + (err.message || err));
             }
         }
 
@@ -1768,31 +2236,56 @@
         function renderPosProducts() {
             const grid = document.getElementById('pos-product-grid');
             const searchVal = (document.getElementById('pos-search')?.value || '').toLowerCase();
-            const barangList = window.dbData.barang || [];
-            const filtered = barangList.filter(p => p.nama.toLowerCase().includes(searchVal) || p.barcode.includes(searchVal));
+            const barangList = window.adminData?.barang || [];
+            const filtered = barangList.filter(p =>
+                String(p.nama || '').toLowerCase().includes(searchVal) ||
+                String(p.barcode || '').toLowerCase().includes(searchVal)
+            );
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-8 text-gray-400 text-sm">Barang tidak ditemukan.</div>`;
+                return;
+            }
 
             grid.innerHTML = filtered.map(p => `
                 <div class="bg-white dark:bg-slate-800 p-4 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm flex flex-col justify-between space-y-2">
                     <div>
-                        <span class="text-[10px] font-semibold text-primary bg-emerald-50 dark:bg-slate-700 px-2 py-0.5 rounded-full">${p.kategori}</span>
-                        <h4 class="font-bold text-gray-900 dark:text-gray-100 text-sm mt-1">${p.nama}</h4>
-                        <p class="text-xs text-gray-500">Stok: ${p.stok} | Rp ${p.hargaJual.toLocaleString('id-ID')}</p>
+                        <span class="text-[10px] font-semibold text-primary bg-emerald-50 dark:bg-slate-700 px-2 py-0.5 rounded-full">${escapeHtml(p.kategori)}</span>
+                        <h4 class="font-bold text-gray-900 dark:text-gray-100 text-sm mt-1">${escapeHtml(p.nama)}</h4>
+                        <p class="text-xs text-gray-500">Stok: ${escapeHtml(p.stok)} | ${formatRupiah(p.hargaJual)}</p>
                     </div>
-                    <button onclick="addPosCart('${p._id}')" class="w-full py-2 rounded-lg bg-primary text-white text-xs font-semibold shadow-sm hover:bg-primary-dark">Pilih</button>
+                    <button onclick="addPosCart('${escapeHtml(p._id)}')" ${p.stok <= 0 ? 'disabled' : ''} class="w-full py-2 rounded-lg bg-primary text-white text-xs font-semibold shadow-sm hover:bg-primary-dark disabled:opacity-50">${p.stok <= 0 ? 'Habis' : 'Pilih'}</button>
                 </div>
             `).join('');
         }
 
         function addPosCart(productId) {
-            const product = window.dbData.barang.find(p => p._id === productId);
+            const product = (window.adminData?.barang || []).find(p => p._id === productId);
             if (!product || product.stok <= 0) return;
 
             const existing = posCart.find(i => i._id === productId);
             if (existing) {
                 if (existing.qty < product.stok) existing.qty++;
+                else alert('Stok maksimum tercapai.');
             } else {
-                posCart.push({ ...product, qty: 1 });
+                posCart.push({
+                    _id: product._id,
+                    nama: product.nama,
+                    hargaJual: product.hargaJual,
+                    qty: 1
+                });
             }
+            renderPosCart();
+        }
+
+        function updatePosCartQty(productId, delta) {
+            const item = posCart.find(i => i._id === productId);
+            const product = (window.adminData?.barang || []).find(p => p._id === productId);
+            if (!item) return;
+
+            item.qty += delta;
+            if (item.qty <= 0) posCart = posCart.filter(i => i._id !== productId);
+            else if (product && item.qty > product.stok) item.qty = product.stok;
             renderPosCart();
         }
 
@@ -1812,16 +2305,20 @@
                 const sub = item.hargaJual * item.qty;
                 total += sub;
                 return `
-                    <div class="flex items-center justify-between text-xs bg-gray-50 dark:bg-slate-900 p-2.5 rounded-xl border dark:border-slate-700">
-                        <div>
-                            <span class="font-bold text-gray-900 dark:text-gray-100 block">${item.nama}</span>
-                            <span class="text-gray-500">${item.qty} x Rp ${item.hargaJual.toLocaleString('id-ID')}</span>
+                    <div class="flex items-center justify-between text-xs bg-gray-50 dark:bg-slate-900 p-2.5 rounded-xl border dark:border-slate-700 gap-2">
+                        <div class="min-w-0 flex-1">
+                            <span class="font-bold text-gray-900 dark:text-gray-100 block truncate">${escapeHtml(item.nama)}</span>
+                            <span class="text-gray-500">${escapeHtml(item.qty)} x ${formatRupiah(item.hargaJual)}</span>
                         </div>
-                        <span class="font-bold text-primary">Rp ${sub.toLocaleString('id-ID')}</span>
+                        <div class="flex items-center space-x-1">
+                            <button onclick="updatePosCartQty('${escapeHtml(item._id)}', -1)" class="w-5 h-5 rounded bg-gray-200 dark:bg-slate-700 font-bold">-</button>
+                            <button onclick="updatePosCartQty('${escapeHtml(item._id)}', 1)" class="w-5 h-5 rounded bg-gray-200 dark:bg-slate-700 font-bold">+</button>
+                        </div>
+                        <span class="font-bold text-primary whitespace-nowrap">${formatRupiah(sub)}</span>
                     </div>
                 `;
             }).join('');
-            totalEl.textContent = `Rp ${total.toLocaleString('id-ID')}`;
+            totalEl.textContent = formatRupiah(total);
             calculatePosChange();
         }
 
@@ -1829,7 +2326,7 @@
             const total = posCart.reduce((sum, item) => sum + (item.hargaJual * item.qty), 0);
             const cash = parseFloat(document.getElementById('pos-cash-given').value) || 0;
             const change = cash - total;
-            document.getElementById('pos-cash-change').textContent = `Rp ${change >= 0 ? change.toLocaleString('id-ID') : 0}`;
+            document.getElementById('pos-cash-change').textContent = formatRupiah(change >= 0 ? change : 0);
         }
 
         function clearPosCart() {
@@ -1844,53 +2341,42 @@
             const buyerName = document.getElementById('pos-buyer-name').value.trim() || 'Kasir Umum';
             const buyerWa = document.getElementById('pos-buyer-wa').value.trim();
             const cashGiven = parseFloat(document.getElementById('pos-cash-given').value) || 0;
-            
-            let total = 0;
-            let modalTotal = 0;
-            posCart.forEach(i => {
-                total += i.hargaJual * i.qty;
-                modalTotal += i.hargaModal * i.qty;
-            });
 
-            if (cashGiven < total) {
+            const estTotal = posCart.reduce((sum, i) => sum + (i.hargaJual * i.qty), 0);
+            if (cashGiven < estTotal) {
                 alert('Uang tunai kurang dari total tagihan!');
                 return;
             }
 
-            const change = cashGiven - total;
-            const laba = total - modalTotal;
-            const tanggal = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-            const transactionPayload = {
-                kasir: currentAdminName || 'Kasir Piket',
-                pembeli: buyerName,
-                items: posCart.map(i => ({ _id: i._id, nama: i.nama, qty: i.qty, hargaJual: i.hargaJual, hargaModal: i.hargaModal })),
-                total: total,
-                laba: laba,
-                tanggal: tanggal
-            };
-
             try {
-                await window.convexClient.mutation("upj:buatTransaksi", transactionPayload);
-                
+                // Server memvalidasi stok serta menghitung ulang total & laba resmi dari DB
+                const result = await window.convexClient.mutation('upj:buatTransaksi', {
+                    sessionToken: getSessionToken(),
+                    pembeli: buyerName,
+                    items: posCart.map(i => ({ barangId: i._id, qty: i.qty })),
+                    cashGiven
+                });
+
+                const finalTotal = result.total;
+                const finalChange = cashGiven - finalTotal;
                 const notaId = 'NOTA-' + Date.now().toString().slice(-6);
                 const notaSettings = getNotaSettings();
 
                 document.getElementById('receipt-shop-title').textContent = notaSettings.title;
                 document.getElementById('receipt-id').textContent = notaId;
-                document.getElementById('receipt-date').textContent = tanggal;
-                document.getElementById('receipt-kasir').textContent = transactionPayload.kasir;
-                document.getElementById('receipt-buyer').textContent = buyerName;
-                document.getElementById('receipt-total').textContent = `Rp ${total.toLocaleString('id-ID')}`;
-                document.getElementById('receipt-cash').textContent = `Rp ${cashGiven.toLocaleString('id-ID')}`;
-                document.getElementById('receipt-change').textContent = `Rp ${change.toLocaleString('id-ID')}`;
+                document.getElementById('receipt-date').textContent = result.tanggal;
+                document.getElementById('receipt-kasir').textContent = result.kasir;
+                document.getElementById('receipt-buyer').textContent = result.pembeli;
+                document.getElementById('receipt-total').textContent = formatRupiah(finalTotal);
+                document.getElementById('receipt-cash').textContent = formatRupiah(cashGiven);
+                document.getElementById('receipt-change').textContent = formatRupiah(finalChange);
                 document.getElementById('receipt-note').textContent = notaSettings.note;
                 document.getElementById('receipt-footer').textContent = notaSettings.footer;
 
-                document.getElementById('receipt-items-list').innerHTML = posCart.map(i => `
+                document.getElementById('receipt-items-list').innerHTML = (result.items || []).map(i => `
                     <div style="display: flex; justify-content: space-between;">
-                        <span>${i.nama} (${i.qty}x)</span>
-                        <span>Rp ${(i.hargaJual * i.qty).toLocaleString('id-ID')}</span>
+                        <span>${escapeHtml(i.nama)} (${escapeHtml(i.qty)}x)</span>
+                        <span>${formatRupiah(i.hargaJual * i.qty)}</span>
                     </div>
                 `).join('');
 
@@ -1903,17 +2389,17 @@
                 });
 
                 if (buyerWa) {
-                    let waMsg = `Halo *${buyerName}*, terima kasih telah berbelanja di *${notaSettings.title}*!\n\n*Rincian Belanja (${notaId}):*\n`;
-                    posCart.forEach(i => {
-                        waMsg += `- ${i.nama} (${i.qty}x) : Rp ${(i.hargaJual * i.qty).toLocaleString('id-ID')}\n`;
+                    let waMsg = `Halo *${result.pembeli}*, terima kasih telah berbelanja di *${notaSettings.title}*!\n\n*Rincian Belanja (${notaId}):*\n`;
+                    (result.items || []).forEach(i => {
+                        waMsg += `- ${i.nama} (${i.qty}x) : ${formatRupiah(i.hargaJual * i.qty)}\n`;
                     });
-                    waMsg += `\n*Total:* Rp ${total.toLocaleString('id-ID')}`;
-                    waMsg += `\n*Tunai:* Rp ${cashGiven.toLocaleString('id-ID')}`;
-                    waMsg += `\n*Kembalian:* Rp ${change.toLocaleString('id-ID')}`;
+                    waMsg += `\n*Total:* ${formatRupiah(finalTotal)}`;
+                    waMsg += `\n*Tunai:* ${formatRupiah(cashGiven)}`;
+                    waMsg += `\n*Kembalian:* ${formatRupiah(finalChange)}`;
                     waMsg += `\n\n_${notaSettings.note}_\n*${notaSettings.footer}*`;
 
                     const normalizedPhone = normalizeWhatsApp(buyerWa);
-                    window.open(`https://api.whatsapp.com/send?phone=${normalizedPhone}&text=${encodeURIComponent(waMsg)}`, '_blank');
+                    window.open(`https://api.whatsapp.com/send?phone=${normalizedPhone}&text=${encodeURIComponent(waMsg)}`, '_blank', 'noopener,noreferrer');
                 }
 
                 posCart = [];
@@ -1923,24 +2409,45 @@
                 document.getElementById('pos-cash-given').value = '';
                 alert('Transaksi berhasil diproses & nota otomatis diunduh!');
             } catch (err) {
-                alert('Gagal memproses transaksi: ' + err.message);
+                if (isSessionError(err)) return window.handleSessionExpired();
+                alert('Gagal memproses transaksi: ' + (err.message || err));
             }
         }
 
-        // EXPORT KEUANGAN
+        // EXPORT KEUANGAN (Escape tanda kutip & cegah formula injection)
         function exportToCSV() {
-            const transaksiList = window.dbData.transaksi || [];
-            let csvContent = "data:text/csv;charset=utf-8,Tanggal,Kasir,Pembeli,Total,Laba\n";
-            transaksiList.forEach(t => {
-                csvContent += `"${t.tanggal}","${t.kasir}","${t.pembeli}",${t.total},${t.laba}\n`;
+            const list = buildCombinedFinanceList();
+            let csvContent = "Tanggal,Jenis,Keterangan,Kasir,Nominal,Laba\n";
+            list.forEach(t => {
+                if (t.type === 'SALE') {
+                    csvContent += [
+                        csvCell(t.tanggal),
+                        csvCell('Penjualan'),
+                        csvCell(t.desc),
+                        csvCell(t.kasir || ''),
+                        csvCell(t.total),
+                        csvCell(t.laba)
+                    ].join(',') + "\n";
+                } else {
+                    csvContent += [
+                        csvCell(t.tanggal),
+                        csvCell(t.type === 'EXPENSE' ? 'Biaya' : 'Suntik Modal'),
+                        csvCell(t.desc),
+                        csvCell(''),
+                        csvCell(t.type === 'EXPENSE' ? -t.amount : t.amount),
+                        csvCell(0)
+                    ].join(',') + "\n";
+                }
             });
-            const encodedUri = encodeURI(csvContent);
-            const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
-            link.setAttribute("download", "laporan_keuangan_upj_smkmh_realtime.csv");
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', 'laporan_keuangan_upj_smkmh_realtime.csv');
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(url);
         }
 
         // BARCODE SCANNER
@@ -1948,6 +2455,7 @@
             activeScannerTarget = target;
             document.getElementById('scanner-modal').classList.remove('hidden');
             html5QrCode = new Html5Qrcode("reader");
+            isScannerRunning = true;
             html5QrCode.start(
                 { facingMode: "environment" },
                 { fps: 10, qrbox: { width: 250, height: 150 } },
@@ -1955,40 +2463,40 @@
                     closeScannerModal();
                     handleScannedBarcode(decodedText);
                 },
-                (errorMessage) => {}
-            ).catch(err => {
+                () => {}
+            ).catch(() => {
+                isScannerRunning = false;
                 alert('Tidak dapat mengakses kamera perangkat.');
                 closeScannerModal();
             });
         }
 
         function closeScannerModal() {
-            if (html5QrCode) {
+            if (html5QrCode && isScannerRunning) {
+                isScannerRunning = false;
                 html5QrCode.stop().then(() => {
                     html5QrCode.clear();
-                }).catch(err => {});
+                }).catch(() => {});
             }
             document.getElementById('scanner-modal').classList.add('hidden');
         }
 
         function handleScannedBarcode(barcode) {
-            const product = window.dbData.barang.find(p => p.barcode === barcode);
-            
-            // JIKA SCANNER DIPANGGIL DARI FORM TAMBAH/EDIT BARANG
             if (activeScannerTarget === 'product') {
                 const barcodeInput = document.getElementById('form-barcode');
-                if (barcodeInput) {
-                    barcodeInput.value = barcode;
-                }
+                if (barcodeInput) barcodeInput.value = barcode;
                 return;
             }
 
+            const sourceList =
+                activeScannerTarget === 'pos'
+                    ? (window.adminData?.barang || [])
+                    : (window.publicCatalog?.barang || []);
+            const product = sourceList.find(p => p.barcode === barcode);
+
             if (product) {
-                if (activeScannerTarget === 'pos') {
-                    addPosCart(product._id);
-                } else {
-                    addToCart(product._id);
-                }
+                if (activeScannerTarget === 'pos') addPosCart(product._id);
+                else addToCart(product._id);
             } else {
                 alert(`Barang dengan barcode ${barcode} tidak ditemukan di sistem.`);
             }
@@ -1997,119 +2505,81 @@
         function scrollToSection(id) {
             document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
         }
-       // --- FITUR FOTO PROFIL PER AKUN (TERSINKRON KE CONVEX) & NAVBAR DINAMIS ---
-function updateNavbarUI() {
-    const session = JSON.parse(localStorage.getItem('upj_session') || 'null');
-    const btn = document.getElementById('nav-btn-pengurus');
-    const icon = document.getElementById('nav-icon-pengurus');
-    const text = document.getElementById('nav-text-pengurus');
-    if (session && session.name && btn && text) {
-        text.textContent = session.name;
-        if (icon) icon.setAttribute('data-lucide', 'user-check');
-        btn.onclick = function() {
-            switchView('admin');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        };
-        if (window.lucide) lucide.createIcons();
-    }
-}
 
-function getActiveAdminRecord(session) {
-    const listAdmin = (window.dbData && window.dbData.admin) ? window.dbData.admin : [];
-    if (session.role === 'utama') {
-        return listAdmin.find(a => a.role === 'utama') || listAdmin.find(a => a.nama === session.name);
-    }
-    return listAdmin.find(a => a.nama === session.name);
-}
-
-function renderAvatar() {
-    const session = JSON.parse(localStorage.getItem('upj_session') || 'null');
-    const img = document.getElementById('avatar-preview');
-    const initialsEl = document.getElementById('avatar-initials');
-    if (!img || !initialsEl) return;
-
-    const nama = (session && session.name) ? session.name : 'UPJ';
-    const parts = nama.replace(/[^a-zA-Z0-9\s]/g, '').trim().split(/\s+/);
-    const inisial = parts.length >= 2
-        ? (parts[0][0] + parts[1][0]).toUpperCase()
-        : nama.substring(0, 2).toUpperCase();
-    initialsEl.textContent = inisial || 'UPJ';
-
-    const adminRec = session ? getActiveAdminRecord(session) : null;
-    const localKey = 'upj_avatar_' + nama;
-    const fotoUrl = (adminRec && adminRec.profileImage) ? adminRec.profileImage : localStorage.getItem(localKey);
-
-    if (fotoUrl) {
-        img.src = fotoUrl;
-        img.classList.remove('hidden');
-        initialsEl.classList.add('hidden');
-        localStorage.setItem(localKey, fotoUrl);
-    } else {
-        img.src = '';
-        img.classList.add('hidden');
-        initialsEl.classList.remove('hidden');
-    }
-}
-
-async function handleAvatarUpload(event) {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
-    const session = JSON.parse(localStorage.getItem('upj_session') || 'null');
-    if (!session || !session.name) return;
-
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const image = new Image();
-        image.onload = async function() {
-            const canvas = document.createElement('canvas');
-            const size = 150;
-            canvas.width = size;
-            canvas.height = size;
-            const ctx = canvas.getContext('2d');
-            const minSide = Math.min(image.width, image.height);
-            const sx = (image.width - minSide) / 2;
-            const sy = (image.height - minSide) / 2;
-            ctx.drawImage(image, sx, sy, minSide, minSide, 0, 0, size, size);
-
-            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
-            localStorage.setItem('upj_avatar_' + session.name, compressedDataUrl);
-            renderAvatar();
-
-            try {
-                const adminRec = getActiveAdminRecord(session);
-                const payload = adminRec ? {
-                    id: adminRec._id,
-                    nama: adminRec.nama,
-                    pin: adminRec.pin,
-                    role: adminRec.role,
-                    profileImage: compressedDataUrl
-                } : {
-                    nama: session.name,
-                    pin: session.role === 'utama' ? '999999' : '1234',
-                    role: session.role || 'kecil',
-                    profileImage: compressedDataUrl
+        // --- FOTO PROFIL PER AKUN (TERSINKRON KE CONVEX via window.convexClient) ---
+        function updateNavbarUI() {
+            const btn = document.getElementById('nav-btn-pengurus');
+            const icon = document.getElementById('nav-icon-pengurus');
+            const text = document.getElementById('nav-text-pengurus');
+            if (currentSessionToken && currentAdminName && btn && text) {
+                text.textContent = currentAdminName;
+                if (icon) icon.setAttribute('data-lucide', 'user-check');
+                btn.onclick = function() {
+                    switchView('admin');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                 };
-
-                if (typeof convexMutation === 'function') {
-                    await convexMutation('upj:saveAdmin', payload);
-                } else if (window.convex && typeof window.convex.mutation === 'function') {
-                    await window.convex.mutation('upj:saveAdmin', payload);
-                }
-            } catch (err) {
-                console.error('Gagal menyimpan foto profil ke Convex:', err);
+                if (window.lucide) lucide.createIcons();
             }
-        };
-        image.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-}
+        }
 
-const origRefreshView = window.refreshCurrentView;
-window.refreshCurrentView = function() {
-    if (typeof origRefreshView === 'function') origRefreshView();
-    updateNavbarUI();
-    renderAvatar();
-};
+        function renderAvatar() {
+            const img = document.getElementById('avatar-preview');
+            const initialsEl = document.getElementById('avatar-initials');
+            if (!img || !initialsEl) return;
+
+            const nama = currentAdminName || 'UPJ';
+            const parts = nama.replace(/[^a-zA-Z0-9\s]/g, '').trim().split(/\s+/);
+            const inisial = parts.length >= 2
+                ? (parts[0][0] + parts[1][0]).toUpperCase()
+                : nama.substring(0, 2).toUpperCase();
+            initialsEl.textContent = inisial || 'UPJ';
+
+            const fotoUrl = window.adminData?.currentAdmin?.profileImage || '';
+            if (fotoUrl && /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(fotoUrl)) {
+                img.src = fotoUrl;
+                img.classList.remove('hidden');
+                initialsEl.classList.add('hidden');
+            } else {
+                img.src = '';
+                img.classList.add('hidden');
+                initialsEl.classList.remove('hidden');
+            }
+        }
+
+        async function handleAvatarUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file || !currentSessionToken) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const image = new Image();
+                image.onload = async function() {
+                    const canvas = document.createElement('canvas');
+                    const size = 150;
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    const minSide = Math.min(image.width, image.height);
+                    const sx = (image.width - minSide) / 2;
+                    const sy = (image.height - minSide) / 2;
+                    ctx.drawImage(image, sx, sy, minSide, minSide, 0, 0, size, size);
+
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+                    try {
+                        await window.convexClient.mutation('upj:updateMyAvatar', {
+                            sessionToken: getSessionToken(),
+                            profileImage: compressedDataUrl
+                        });
+                    } catch (err) {
+                        if (isSessionError(err)) return window.handleSessionExpired();
+                        alert('Gagal menyimpan foto profil: ' + (err.message || err));
+                    }
+                };
+                image.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
     </script>
 </body>
 </html>
